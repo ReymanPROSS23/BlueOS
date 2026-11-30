@@ -1,0 +1,1367 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m89wppy <106643038+m89wppy@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 22:09:48 +0700
+Subject: [PATCH 3/3] BlueOS: packages/apps/WallpaperPicker2 changes for 1.0
+
+---
+ res/layout/customization_picker2_options.xml  |  12 ++
+ .../customization_picker2_preview_header.xml  |  23 +++
+ res/layout/preview_pager2_desktop.xml         |  24 +++
+ res/values-ru/strings.xml                     |   1 +
+ res/values/strings.xml                        |   2 +
+ res/xml/preview_pager_motion_scene.xml        | 179 ++++++++++++++++--
+ .../preview/ui/binder/BasePreviewBinder.kt    | 127 +++++++++++++
+ .../ui/binder/PreviewAlphaAnimationBinder.kt  |  43 +++++
+ .../preview/ui/binder/StaticPreviewBinder.kt  |  94 +++++++++
+ .../ui/binder/WallpaperPreviewBinder.kt       |   4 +-
+ .../ui/CustomizationPickerFragment.kt         |  74 ++++++++
+ .../ui/binder/CustomizationPickerBinder2.kt   |  52 +++--
+ .../ui/binder/PreviewPagerBinder.kt           |   3 +-
+ .../ui/util/CustomizationOptionViewUtil.kt    |  11 ++
+ .../ui/view/PreviewPagerViews.kt              |   4 +
+ .../CustomizationPickerViewModel2.kt          |  72 +++++--
+ .../ui/binder/FullWallpaperPreviewBinder.kt   |   1 +
+ .../ui/binder/SmallWallpaperPreviewBinder.kt  |   1 +
+ .../ui/binder/StaticWallpaperPreviewBinder.kt |  11 ++
+ .../preview/ui/view/ClickableMotionLayout.kt  |  29 ++-
+ 20 files changed, 713 insertions(+), 54 deletions(-)
+
+diff --git a/res/layout/customization_picker2_options.xml b/res/layout/customization_picker2_options.xml
+index b9373803e..27d0bd4e6 100644
+--- a/res/layout/customization_picker2_options.xml
++++ b/res/layout/customization_picker2_options.xml
+@@ -46,6 +46,18 @@
+         app:layout_constraintStart_toStartOf="parent"
+         app:layout_constraintEnd_toEndOf="parent"/>
+ 
++    <LinearLayout
++        android:id="@+id/lobby_customization_option_container"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:showDividers="middle"
++        android:divider="@drawable/customization_option_entry_divider"
++        android:orientation="vertical"
++        android:visibility="invisible"
++        app:layout_constraintStart_toStartOf="parent"
++        app:layout_constraintEnd_toEndOf="parent"
++        app:layout_constraintTop_toBottomOf="@+id/wallpaper_picker_entry_bottom_space" />
++
+     <LinearLayout
+         android:id="@+id/lock_customization_option_container"
+         android:layout_width="0dp"
+diff --git a/res/layout/customization_picker2_preview_header.xml b/res/layout/customization_picker2_preview_header.xml
+index fd69792b9..22c6a388f 100644
+--- a/res/layout/customization_picker2_preview_header.xml
++++ b/res/layout/customization_picker2_preview_header.xml
+@@ -39,6 +39,29 @@
+             android:ellipsize="end"
+             tools:ignore="HardcodedText" />
+ 
++        <FrameLayout
++            android:id="@+id/lobby_preview_label_container"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom">
++
++            <TextView
++                android:id="@+id/lobby_preview_label"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom"
++                android:gravity="center"
++                android:layout_gravity="center"
++                android:textColor="@color/system_on_surface"
++                android:maxLines="1"
++                android:ellipsize="end"
++                android:text="@string/lobby_screen_tab"
++                android:importantForAccessibility="no"/>
++        </FrameLayout>
++
++        <include layout="@layout/wallpaper_preview_card2"
++            android:id="@+id/lobby_preview" />
++
+         <FrameLayout
+             android:id="@+id/lock_preview_label_container"
+             android:layout_width="match_parent"
+diff --git a/res/layout/preview_pager2_desktop.xml b/res/layout/preview_pager2_desktop.xml
+index d8e983ab4..fcfc22abd 100644
+--- a/res/layout/preview_pager2_desktop.xml
++++ b/res/layout/preview_pager2_desktop.xml
+@@ -32,6 +32,27 @@
+         android:divider="@drawable/duo_tabs_divider"
+         android:orientation="horizontal"
+         android:showDividers="middle">
++        <!-- The container here is to increase the click area for a11y -->
++        <FrameLayout
++            android:id="@+id/lobby_preview_label_container"
++            android:layout_width="wrap_content"
++            android:layout_height="match_parent"
++            android:minHeight="48dp"
++            android:minWidth="96dp"
++            android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom"
++            android:accessibilityHeading="true">
++            <TextView
++                android:id="@+id/lobby_preview_label"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:gravity="center"
++                android:layout_gravity="center"
++                android:textColor="@color/system_on_surface"
++                android:maxLines="1"
++                android:text="@string/lobby_screen_tab"
++                android:importantForAccessibility="no"/>
++        </FrameLayout>
++
+         <!-- The container here is to increase the click area for a11y -->
+         <FrameLayout
+             android:id="@+id/lock_preview_label_container"
+@@ -86,6 +107,9 @@
+         android:ellipsize="end"
+         tools:ignore="HardcodedText" />
+ 
++    <include layout="@layout/wallpaper_preview_card2"
++        android:id="@+id/lobby_preview" />
++
+     <include layout="@layout/wallpaper_preview_card2"
+         android:id="@+id/lock_preview" />
+ 
+diff --git a/res/values-ru/strings.xml b/res/values-ru/strings.xml
+index 8e513aa82..f945f6401 100644
+--- a/res/values-ru/strings.xml
++++ b/res/values-ru/strings.xml
+@@ -143,6 +143,7 @@
+     <string name="settings_snackbar_description" msgid="890168814524778486">"Разрешите доступ к файлам и медиаконтенту в настройках."</string>
+     <string name="settings_snackbar_enable" msgid="5992112808061426068">"Разрешить"</string>
+     <string name="open_my_photos" msgid="4107196465713868381">"Открыть \"Мои фото\""</string>
++    <string name="lobby_screen_tab">Лобби</string>
+     <string name="lock_screen_tab" msgid="6672930765010407652">"Заблокированный экран"</string>
+     <string name="home_screen_tab" msgid="1080445697837877526">"Главный экран"</string>
+     <string name="reset" msgid="4945445169532850631">"Сбросить"</string>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index f2f066f7d..e4510b336 100755
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -523,6 +523,8 @@
+     -->
+     <string name="lock_screen_preview_provider_authority" translatable="false">com.android.systemui.customization</string>
+ 
++    <string name="lobby_screen_tab">Lobby</string>
++
+     <!--
+     Label for a navigational tab/button that takes the user to a UI that lets them customize the
+     lock screen.
+diff --git a/res/xml/preview_pager_motion_scene.xml b/res/xml/preview_pager_motion_scene.xml
+index 4a96d1a9f..dac881ad0 100644
+--- a/res/xml/preview_pager_motion_scene.xml
++++ b/res/xml/preview_pager_motion_scene.xml
+@@ -17,7 +17,18 @@
+ <MotionScene xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:app="http://schemas.android.com/apk/res-auto">
+ 
+-    <!-- Main preview swipe transition -->
++    <!-- Lobby <-> Lock preview swipe transition -->
++    <Transition
++        android:id="@+id/lobby_swipe_transition"
++        app:constraintSetStart="@id/lobby_preview_selected"
++        app:constraintSetEnd="@id/lock_preview_selected"
++        app:duration="200">
++        <OnSwipe
++            app:touchAnchorId="@id/lock_preview"
++            app:dragDirection="dragStart" />
++    </Transition>
++
++    <!-- Main preview swipe transition (Lock <-> Home) -->
+     <Transition
+         android:id="@+id/preview_swipe_transition"
+         app:constraintSetStart="@id/lock_preview_selected"
+@@ -28,10 +39,10 @@
+             app:dragDirection="dragStart" />
+     </Transition>
+ 
+-    <!-- Left edge effect transition (when at lock screen and trying to swipe more left) -->
++    <!-- Left edge effect transition (when at lobby and trying to swipe more left) -->
+     <Transition
+         android:id="@+id/leftEdgeTransition"
+-        app:constraintSetStart="@id/lock_preview_selected"
++        app:constraintSetStart="@id/lobby_preview_selected"
+         app:constraintSetEnd="@id/leftEdgeActive"
+         app:duration="100"
+         motionInterpolator="spring(1.0, 0.4)"/>
+@@ -44,6 +55,73 @@
+         app:duration="100"
+         motionInterpolator="spring(1.0, 0.4)"/>
+ 
++    <!-- Lobby preview selected -->
++    <ConstraintSet android:id="@+id/lobby_preview_selected">
++        <Constraint
++            android:id="@+id/label_placeholder"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom"
++            android:visibility="invisible"
++            app:layout_constraintTop_toTopOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintEnd_toEndOf="parent" />
++
++        <Constraint
++            android:id="@+id/lobby_preview_label_container"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom"
++            app:layout_constraintTop_toTopOf="parent"
++            app:layout_constraintStart_toStartOf="@+id/lobby_preview"
++            app:layout_constraintEnd_toEndOf="@+id/lobby_preview" />
++
++        <Constraint
++            android:id="@+id/lobby_preview"
++            android:layout_width="wrap_content"
++            android:layout_height="0dp"
++            app:layout_constraintTop_toBottomOf="@+id/label_placeholder"
++            app:layout_constraintBottom_toBottomOf="parent"
++            app:layout_constraintStart_toStartOf="@+id/guideline_center"
++            app:layout_constraintEnd_toEndOf="@+id/guideline_center" />
++
++        <Constraint
++            android:id="@+id/lock_preview_label_container"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom"
++            app:layout_constraintTop_toTopOf="parent"
++            app:layout_constraintStart_toStartOf="@+id/lock_preview"
++            app:layout_constraintEnd_toEndOf="@+id/lock_preview" />
++
++        <Constraint
++            android:id="@+id/lock_preview"
++            android:layout_width="wrap_content"
++            android:layout_height="0dp"
++            android:layout_marginStart="@dimen/handheld_small_preview_space_between_preview"
++            app:layout_constraintTop_toBottomOf="@+id/label_placeholder"
++            app:layout_constraintBottom_toBottomOf="parent"
++            app:layout_constraintStart_toEndOf="@+id/lobby_preview" />
++
++        <Constraint
++            android:id="@+id/home_preview_label_container"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom"
++            app:layout_constraintTop_toTopOf="parent"
++            app:layout_constraintStart_toStartOf="@+id/home_preview"
++            app:layout_constraintEnd_toEndOf="@+id/home_preview" />
++
++        <Constraint
++            android:id="@+id/home_preview"
++            android:layout_width="wrap_content"
++            android:layout_height="0dp"
++            android:layout_marginStart="@dimen/handheld_small_preview_space_between_preview"
++            app:layout_constraintTop_toBottomOf="@+id/label_placeholder"
++            app:layout_constraintBottom_toBottomOf="parent"
++            app:layout_constraintStart_toEndOf="@+id/lock_preview" />
++    </ConstraintSet>
++
+     <!-- Lock preview selected -->
+     <ConstraintSet android:id="@+id/lock_preview_selected">
+         <Constraint
+@@ -56,6 +134,24 @@
+             app:layout_constraintStart_toStartOf="parent"
+             app:layout_constraintEnd_toEndOf="parent" />
+ 
++        <Constraint
++            android:id="@+id/lobby_preview_label_container"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom"
++            app:layout_constraintTop_toTopOf="parent"
++            app:layout_constraintStart_toStartOf="@+id/lobby_preview"
++            app:layout_constraintEnd_toEndOf="@+id/lobby_preview" />
++
++        <Constraint
++            android:id="@+id/lobby_preview"
++            android:layout_width="wrap_content"
++            android:layout_height="0dp"
++            android:layout_marginEnd="@dimen/handheld_small_preview_space_between_preview"
++            app:layout_constraintTop_toBottomOf="@+id/label_placeholder"
++            app:layout_constraintBottom_toBottomOf="parent"
++            app:layout_constraintEnd_toStartOf="@+id/lock_preview" />
++
+         <Constraint
+             android:id="@+id/lock_preview_label_container"
+             android:layout_width="0dp"
+@@ -105,6 +201,24 @@
+             app:layout_constraintStart_toStartOf="parent"
+             app:layout_constraintEnd_toEndOf="parent" />
+ 
++        <Constraint
++            android:id="@+id/lobby_preview_label_container"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom"
++            app:layout_constraintTop_toTopOf="parent"
++            app:layout_constraintStart_toStartOf="@+id/lobby_preview"
++            app:layout_constraintEnd_toEndOf="@+id/lobby_preview" />
++
++        <Constraint
++            android:id="@+id/lobby_preview"
++            android:layout_width="wrap_content"
++            android:layout_height="0dp"
++            android:layout_marginEnd="@dimen/handheld_small_preview_space_between_preview"
++            app:layout_constraintTop_toBottomOf="@+id/label_placeholder"
++            app:layout_constraintBottom_toBottomOf="parent"
++            app:layout_constraintEnd_toStartOf="@+id/lock_preview" />
++
+         <Constraint
+             android:id="@+id/lock_preview_label_container"
+             android:layout_width="0dp"
+@@ -142,8 +256,7 @@
+             app:layout_constraintEnd_toEndOf="@+id/guideline_center" />
+     </ConstraintSet>
+ 
+-    <!-- Left edge effect active
+-        This state represent the terminal UI state where the user overscroll to the left-->
++    <!-- Left edge effect active -->
+     <ConstraintSet android:id="@+id/leftEdgeActive">
+         <Constraint
+             android:id="@+id/label_placeholder"
+@@ -155,6 +268,28 @@
+             app:layout_constraintStart_toStartOf="parent"
+             app:layout_constraintEnd_toEndOf="parent" />
+ 
++        <Constraint
++            android:id="@+id/lobby_preview_label_container"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom"
++            app:layout_constraintTop_toTopOf="parent"
++            app:layout_constraintStart_toStartOf="@+id/lobby_preview"
++            app:layout_constraintEnd_toEndOf="@+id/lobby_preview" />
++
++        <Constraint
++            android:id="@+id/lobby_preview"
++            android:layout_width="wrap_content"
++            android:layout_height="0dp"
++            app:layout_constraintTop_toBottomOf="@+id/label_placeholder"
++            app:layout_constraintBottom_toBottomOf="parent"
++            app:layout_constraintStart_toStartOf="@+id/guideline_center"
++            app:layout_constraintEnd_toEndOf="@+id/guideline_center">
++            <Transform
++                android:translationX="10dp"
++                android:scaleX="1.05"/>
++        </Constraint>
++
+         <Constraint
+             android:id="@+id/lock_preview_label_container"
+             android:layout_width="0dp"
+@@ -168,12 +303,12 @@
+             android:id="@+id/lock_preview"
+             android:layout_width="wrap_content"
+             android:layout_height="0dp"
++            android:layout_marginStart="@dimen/handheld_small_preview_space_between_preview"
+             app:layout_constraintTop_toBottomOf="@+id/label_placeholder"
+             app:layout_constraintBottom_toBottomOf="parent"
+-            app:layout_constraintStart_toStartOf="@+id/guideline_center"
+-            app:layout_constraintEnd_toEndOf="@+id/guideline_center">
++            app:layout_constraintStart_toEndOf="@+id/lobby_preview">
+             <Transform
+-                android:translationX="10dp"
++                android:translationX="20dp"
+                 android:scaleX="1.05"/>
+         </Constraint>
+ 
+@@ -200,10 +335,8 @@
+         </Constraint>
+     </ConstraintSet>
+ 
+-    <!-- Right edge effect active
+-     This state represent the terminal UI state where the user overscroll to the left-->
++    <!-- Right edge effect active -->
+     <ConstraintSet android:id="@+id/rightEdgeActive">
+-
+         <Constraint
+             android:id="@+id/label_placeholder"
+             android:layout_width="0dp"
+@@ -214,6 +347,28 @@
+             app:layout_constraintStart_toStartOf="parent"
+             app:layout_constraintEnd_toEndOf="parent" />
+ 
++        <Constraint
++            android:id="@+id/lobby_preview_label_container"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:paddingBottom="@dimen/customization_picker_preview_label_padding_bottom"
++            app:layout_constraintTop_toTopOf="parent"
++            app:layout_constraintStart_toStartOf="@+id/lobby_preview"
++            app:layout_constraintEnd_toEndOf="@+id/lobby_preview" />
++
++        <Constraint
++            android:id="@+id/lobby_preview"
++            android:layout_width="wrap_content"
++            android:layout_height="0dp"
++            android:layout_marginEnd="@dimen/handheld_small_preview_space_between_preview"
++            app:layout_constraintTop_toBottomOf="@+id/label_placeholder"
++            app:layout_constraintBottom_toBottomOf="parent"
++            app:layout_constraintEnd_toStartOf="@+id/lock_preview">
++            <Transform
++                android:translationX="-20dp"
++                android:scaleX="1.05"/>
++        </Constraint>
++
+         <Constraint
+             android:id="@+id/lock_preview_label_container"
+             android:layout_width="0dp"
+@@ -259,4 +414,4 @@
+         </Constraint>
+     </ConstraintSet>
+ 
+-</MotionScene>
+\ No newline at end of file
++</MotionScene>
+diff --git a/src/com/android/wallpaper/picker/common/preview/ui/binder/BasePreviewBinder.kt b/src/com/android/wallpaper/picker/common/preview/ui/binder/BasePreviewBinder.kt
+index c6a851530..9d4c44b7e 100644
+--- a/src/com/android/wallpaper/picker/common/preview/ui/binder/BasePreviewBinder.kt
++++ b/src/com/android/wallpaper/picker/common/preview/ui/binder/BasePreviewBinder.kt
+@@ -17,9 +17,16 @@
+ package com.android.wallpaper.picker.common.preview.ui.binder
+ 
+ import android.content.Context
++import android.graphics.PixelFormat
+ import android.graphics.Point
++import android.graphics.Rect
++import android.os.Bundle
++import android.os.Message
++import android.view.SurfaceHolder
+ import android.view.SurfaceView
+ import android.view.View
++import android.view.ViewGroup
++import androidx.core.os.bundleOf
+ import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.LifecycleOwner
+ import androidx.lifecycle.lifecycleScope
+@@ -30,16 +37,23 @@ import com.android.wallpaper.model.Screen
+ import com.android.wallpaper.model.Screen.HOME_SCREEN
+ import com.android.wallpaper.model.Screen.LOCK_SCREEN
+ import com.android.wallpaper.model.wallpaper.DeviceDisplayType
++import com.android.wallpaper.picker.common.preview.ui.view.CustomizationSurfaceView
+ import com.android.wallpaper.picker.customization.ui.viewmodel.ColorUpdateViewModel
+ import com.android.wallpaper.picker.customization.ui.viewmodel.CustomizationPickerViewModel2
+ import com.android.wallpaper.picker.data.WallpaperModel
++import com.android.wallpaper.util.PreviewUtils
++import com.android.wallpaper.util.SurfaceViewUtils
+ import com.android.wallpaper.util.wallpaperconnection.WallpaperConnectionUtils
++import kotlin.coroutines.resume
+ import kotlinx.coroutines.CompletableDeferred
+ import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.DisposableHandle
++import kotlinx.coroutines.Job
+ import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.flow.filterNotNull
+ import kotlinx.coroutines.flow.map
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.suspendCancellableCoroutine
+ 
+ /**
+  * Common base preview binder that is only responsible for binding the workspace and wallpaper, and
+@@ -151,6 +165,15 @@ object BasePreviewBinder {
+             onPreviewSurfaceDestroyed = onPreviewSurfaceDestroyed,
+         )
+ 
++        if (screen == HOME_SCREEN) {
++            bindBlueOSHomeFxSurface(
++                wallpaperSurface = wallpaperSurface,
++                previewUtils = viewModel.basePreviewViewModel.lockPreviewUtils,
++                displayId = viewModel.basePreviewViewModel.getDisplayId(deviceDisplayType),
++                lifecycleOwner = lifecycleOwner,
++            )
++        }
++
+         workspaceBinder.bind(
+             surfaceView = workspaceSurface,
+             alternativeWorkspaceView = view.requireViewById(R.id.alternative_workspace_view),
+@@ -162,4 +185,108 @@ object BasePreviewBinder {
+             clockViewFactory = clockViewFactory,
+         )
+     }
++
++    private const val TAG_BLUEOS_HOME_FX_SURFACE = "blueos_home_fx_surface"
++    private const val KEY_BLUEOS_HOME_OVERLAY = "blueos_home_overlay"
++
++    private fun bindBlueOSHomeFxSurface(
++        wallpaperSurface: SurfaceView,
++        previewUtils: PreviewUtils,
++        displayId: Int,
++        lifecycleOwner: LifecycleOwner,
++    ) {
++        if (!previewUtils.supportsPreview()) return
++        val parent = wallpaperSurface.parent as? ViewGroup ?: return
++        val fxSurface =
++            (parent.findViewWithTag<View>(TAG_BLUEOS_HOME_FX_SURFACE) as? SurfaceView)
++                ?: CustomizationSurfaceView(parent.context).apply {
++                    tag = TAG_BLUEOS_HOME_FX_SURFACE
++                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
++                    setAccessibilityHierarchyEmbeddingEnabled(false)
++                    holder.setFormat(PixelFormat.TRANSLUCENT)
++                    val wpIndex = parent.indexOfChild(wallpaperSurface)
++                    val lp = ViewGroup.LayoutParams(
++                        ViewGroup.LayoutParams.MATCH_PARENT,
++                        ViewGroup.LayoutParams.MATCH_PARENT,
++                    )
++                    if (wpIndex >= 0) parent.addView(this, wpIndex + 1, lp)
++                    else parent.addView(this, lp)
++                }
++
++        var surfaceCallback: SurfaceViewUtils.SurfaceCallback? = null
++        lifecycleOwner.lifecycleScope.launch {
++            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.CREATED) {
++                surfaceCallback =
++                    object : SurfaceViewUtils.SurfaceCallback {
++                        var job: Job? = null
++                        var disposable: DisposableHandle? = null
++
++                        override fun surfaceCreated(holder: SurfaceHolder) {
++                            job =
++                                lifecycleOwner.lifecycleScope.launch {
++                                    val surfacePosition: Rect = fxSurface.holder.surfaceFrame
++                                    val orientation =
++                                        fxSurface.context.resources.configuration.orientation
++                                    val extras =
++                                        bundleOf(
++                                            SurfaceViewUtils.KEY_DISPLAY_ID to displayId,
++                                            SurfaceViewUtils.KEY_VIEW_WIDTH to surfacePosition.width(),
++                                            SurfaceViewUtils.KEY_VIEW_HEIGHT to surfacePosition.height(),
++                                            SurfaceViewUtils.KEY_ORIENTATION to orientation,
++                                            KEY_BLUEOS_HOME_OVERLAY to true,
++                                        )
++                                    val request =
++                                        SurfaceViewUtils.createSurfaceViewRequest(fxSurface, extras)
++                                    val cb: Message? =
++                                        suspendCancellableCoroutine { cont ->
++                                            previewUtils.renderPreview(
++                                                request,
++                                                object : PreviewUtils.WorkspacePreviewCallback {
++                                                    override fun onPreviewRendered(
++                                                        resultBundle: Bundle?
++                                                    ) {
++                                                        if (resultBundle != null) {
++                                                            SurfaceViewUtils.getSurfacePackage(
++                                                                    resultBundle
++                                                                )
++                                                                ?.let {
++                                                                    fxSurface.setChildSurfacePackage(
++                                                                        it
++                                                                    )
++                                                                }
++                                                            cont.resume(
++                                                                SurfaceViewUtils.getCallback(
++                                                                    resultBundle
++                                                                )
++                                                            )
++                                                        } else {
++                                                            cont.resume(null)
++                                                        }
++                                                    }
++                                                },
++                                            )
++                                        }
++                                    if (cb != null) {
++                                        disposable?.dispose()
++                                        disposable = DisposableHandle { previewUtils.cleanUp(cb) }
++                                    }
++                                }
++                        }
++
++                        override fun surfaceDestroyed(holder: SurfaceHolder) {
++                            job?.cancel()
++                            job = null
++                            disposable?.dispose()
++                            disposable = null
++                        }
++                    }
++                fxSurface.compositionOrder = -2
++                fxSurface.holder.addCallback(surfaceCallback)
++            }
++            surfaceCallback?.let {
++                fxSurface.holder.removeCallback(it)
++                surfaceCallback = null
++            }
++        }
++    }
+ }
+diff --git a/src/com/android/wallpaper/picker/common/preview/ui/binder/PreviewAlphaAnimationBinder.kt b/src/com/android/wallpaper/picker/common/preview/ui/binder/PreviewAlphaAnimationBinder.kt
+index c328add4d..41a490ab3 100644
+--- a/src/com/android/wallpaper/picker/common/preview/ui/binder/PreviewAlphaAnimationBinder.kt
++++ b/src/com/android/wallpaper/picker/common/preview/ui/binder/PreviewAlphaAnimationBinder.kt
+@@ -43,6 +43,11 @@ object PreviewAlphaAnimationBinder {
+         viewModel: CustomizationPickerViewModel2,
+         lifecycleOwner: LifecycleOwner,
+     ) {
++        val lobbyPreview: View? = previewPager.findViewById(R.id.lobby_preview)
++        val lobbyPreviewLabel: TextView? = previewPager.findViewById(R.id.lobby_preview_label)
++        val lobbyPreviewLabelContainer: View? =
++            previewPager.findViewById(R.id.lobby_preview_label_container)
++        val lobbyPreviewShade: View? = lobbyPreview?.findViewById(R.id.preview_shade)
+         val lockPreview: View = previewPager.requireViewById(R.id.lock_preview)
+         val lockPreviewLabel: TextView = previewPager.requireViewById(R.id.lock_preview_label)
+         val lockPreviewLabelContainer: View =
+@@ -58,6 +63,44 @@ object PreviewAlphaAnimationBinder {
+ 
+         lifecycleOwner.lifecycleScope.launch {
+             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
++                launch {
++                    viewModel.lobbyPreviewAlpha.collect { (alpha, showLabel, shouldAnimate) ->
++                        val shadeAlpha = 1 - alpha
++                        val labelAlpha = if (showLabel) alpha else 0f
++                        val labelVisibility = if (showLabel) View.VISIBLE else View.GONE
++                        if (showDesktopUi && lobbyPreviewLabelContainer != null) {
++                            if (showLabel) {
++                                previewPager.addClickableViewId(R.id.lobby_preview_label_container)
++                                lobbyPreviewLabelContainer.setOnClickListener {
++                                    previewPager.transitionToState(R.id.lobby_preview_selected)
++                                }
++                            } else {
++                                previewPager.removeClickableViewId(
++                                    R.id.lobby_preview_label_container
++                                )
++                                lobbyPreviewLabelContainer.setOnClickListener(null)
++                            }
++                        }
++                        if (shouldAnimate) {
++                            lobbyPreviewLabelContainer?.visibility = View.VISIBLE
++                            lobbyPreviewLabelContainer?.animateToAlpha(labelAlpha) {
++                                lobbyPreviewLabelContainer.visibility = labelVisibility
++                            }
++                            lobbyPreviewShade?.animateToAlpha(shadeAlpha)
++                        } else {
++                            lobbyPreviewLabelContainer?.alpha = labelAlpha
++                            lobbyPreviewShade?.alpha = shadeAlpha
++                            lobbyPreviewLabelContainer?.visibility = labelVisibility
++                        }
++                    }
++                }
++
++                launch {
++                    viewModel.lobbyPreviewLabelTextAppearance.collect {
++                        lobbyPreviewLabel?.setTextAppearance(it)
++                    }
++                }
++
+                 launch {
+                     viewModel.lockPreviewAlpha.collect { (alpha, showLabel, shouldAnimate) ->
+                         val shadeAlpha = 1 - alpha
+diff --git a/src/com/android/wallpaper/picker/common/preview/ui/binder/StaticPreviewBinder.kt b/src/com/android/wallpaper/picker/common/preview/ui/binder/StaticPreviewBinder.kt
+index 86f1976ce..c92cc0778 100644
+--- a/src/com/android/wallpaper/picker/common/preview/ui/binder/StaticPreviewBinder.kt
++++ b/src/com/android/wallpaper/picker/common/preview/ui/binder/StaticPreviewBinder.kt
+@@ -17,10 +17,18 @@ package com.android.wallpaper.picker.common.preview.ui.binder
+ 
+ import android.animation.Animator
+ import android.animation.AnimatorListenerAdapter
++import android.content.Context
++import android.database.ContentObserver
++import android.graphics.Color
+ import android.graphics.Point
++import android.graphics.PorterDuff
++import android.graphics.PorterDuffColorFilter
+ import android.graphics.Rect
+ import android.graphics.RenderEffect
+ import android.graphics.Shader
++import android.os.Handler
++import android.os.Looper
++import android.provider.Settings
+ import android.view.View
+ import android.view.animation.Interpolator
+ import android.view.animation.PathInterpolator
+@@ -28,6 +36,7 @@ import android.widget.ImageView
+ import androidx.core.view.doOnLayout
+ import androidx.core.view.isVisible
+ import com.android.app.tracing.TraceUtils.trace
++import com.android.wallpaper.model.Screen
+ import com.android.wallpaper.picker.common.preview.ui.viewmodel.StaticPreviewViewModel
+ import com.android.wallpaper.picker.preview.shared.model.CropSizeModel
+ import com.android.wallpaper.picker.preview.shared.model.FullPreviewCropModel
+@@ -39,6 +48,7 @@ import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
+ import kotlin.math.max
+ import kotlin.math.min
+ import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.awaitCancellation
+ import kotlinx.coroutines.launch
+ 
+ // Based on StaticWallpaperPreviewBinder, mostly unchanged, but located in common preview package,
+@@ -56,9 +66,13 @@ object StaticPreviewBinder {
+         parentCoroutineScope: CoroutineScope,
+         isFullScreen: Boolean = false,
+         onPreviewReady: (() -> Unit)? = null,
++        screen: Screen? = null,
+     ) {
+         lowResImageView.initLowResImageView()
+         fullResImageView.initFullResImageView()
++        if (screen != null) {
++            attachBlueOSWallpaperLook(fullResImageView, screen, displaySize, parentCoroutineScope)
++        }
+ 
+         parentCoroutineScope.launch {
+             // Show low res image only for small preview with supported wallpaper
+@@ -193,6 +207,86 @@ object StaticPreviewBinder {
+             )
+     }
+ 
++    private fun blurPx(context: Context, key: String, defaultVal: Int): Float {
++        val pct = Settings.Secure.getInt(context.contentResolver, key, defaultVal).coerceIn(0, 100)
++        return (pct / 100f * 50f * context.resources.displayMetrics.density).toInt().toFloat()
++    }
++
++    /**
++     * BlueOS 1.0: match ImageWallpaper's BlueOSWallpaperWeather blur and dimming on the preview surface,
++     * scaling the full-screen blur radius to the preview view width once without touching workspace_surface.
++     */
++    internal fun attachBlueOSWallpaperLook(
++        targetView: View,
++        screen: Screen,
++        displaySize: Point,
++        scope: CoroutineScope,
++    ) {
++        val context = targetView.context
++        val cr = context.contentResolver
++        fun apply() {
++            val homeBlur = blurPx(context, "blueos_home_wall_blur", 28)
++            val homeDim = Settings.Secure.getInt(cr, "blueos_home_wall_dim", 0).coerceIn(0, 80) / 100f
++            val always = Settings.Secure.getInt(cr, "blueos_home_wall_blur_mode", 0) == 1
++            val lockBlur = max(
++                blurPx(context, "blueos_lock_wall_blur", 0),
++                if (always) homeBlur else 0f,
++            )
++            val fullBlur = if (screen == Screen.LOCK_SCREEN) lockBlur else homeBlur
++            val dim = if (screen == Screen.LOCK_SCREEN) 0f else homeDim
++            val w = if (targetView.width > 0) targetView.width else displaySize.x
++            val scale = if (displaySize.x > 0) w.toFloat() / displaySize.x.toFloat() else 1f
++            val r = fullBlur * scale
++            val blurEffect = if (r >= 1f) {
++                RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP)
++            } else {
++                null
++            }
++            val dimEffect = if (dim > 0f) {
++                RenderEffect.createColorFilterEffect(
++                    PorterDuffColorFilter(
++                        Color.argb((dim * 255).toInt().coerceIn(0, 255), 0, 0, 0),
++                        PorterDuff.Mode.SRC_OVER,
++                    )
++                )
++            } else {
++                null
++            }
++            val effect = when {
++                blurEffect != null && dimEffect != null ->
++                    RenderEffect.createChainEffect(dimEffect, blurEffect)
++                blurEffect != null -> blurEffect
++                else -> dimEffect
++            }
++            targetView.setRenderEffect(effect)
++        }
++
++        apply()
++        val layoutListener = View.OnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
++            if (r - l != oldR - oldL) apply()
++        }
++        targetView.addOnLayoutChangeListener(layoutListener)
++        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
++            override fun onChange(selfChange: Boolean) = apply()
++        }
++        for (key in listOf(
++            "blueos_home_wall_blur",
++            "blueos_home_wall_blur_mode",
++            "blueos_home_wall_dim",
++            "blueos_lock_wall_blur",
++        )) {
++            cr.registerContentObserver(Settings.Secure.getUriFor(key), false, observer)
++        }
++        scope.launch {
++            try {
++                awaitCancellation()
++            } finally {
++                cr.unregisterContentObserver(observer)
++                targetView.removeOnLayoutChangeListener(layoutListener)
++            }
++        }
++    }
++
+     private const val TAG = "StaticPreviewBinder"
+     private const val LOW_RES_BITMAP_BLUR_RADIUS: Float = 150f
+ }
+diff --git a/src/com/android/wallpaper/picker/common/preview/ui/binder/WallpaperPreviewBinder.kt b/src/com/android/wallpaper/picker/common/preview/ui/binder/WallpaperPreviewBinder.kt
+index ae92b3233..f533978d8 100644
+--- a/src/com/android/wallpaper/picker/common/preview/ui/binder/WallpaperPreviewBinder.kt
++++ b/src/com/android/wallpaper/picker/common/preview/ui/binder/WallpaperPreviewBinder.kt
+@@ -87,7 +87,8 @@ object WallpaperPreviewBinder {
+                         onPreviewReady = onPreviewReady,
+                         onPreviewSurfaceDestroyed = onPreviewSurfaceDestroyed,
+                     )
+-                surfaceView.compositionOrder = MEDIA_OVERLAY_SURFACE_LAYER
++                surfaceView.compositionOrder =
++                    if (screen == Screen.HOME_SCREEN) -3 else MEDIA_OVERLAY_SURFACE_LAYER
+                 surfaceCallback?.let { surfaceView.holder.addCallback(it) }
+             }
+             // When OnDestroy, release the surface
+@@ -200,6 +201,7 @@ object WallpaperPreviewBinder {
+                                     displaySize = displaySize,
+                                     parentCoroutineScope = this,
+                                     onPreviewReady = { onPreviewReady?.invoke(screen) },
++                                    screen = screen,
+                                 )
+                                 // TODO (b/348462236): investigate cinematic wallpaper toggle case
+                                 // Previously all live wallpaper services are shut down to enable
+diff --git a/src/com/android/wallpaper/picker/customization/ui/CustomizationPickerFragment.kt b/src/com/android/wallpaper/picker/customization/ui/CustomizationPickerFragment.kt
+index 9c8b8e919..75d6f34b8 100644
+--- a/src/com/android/wallpaper/picker/customization/ui/CustomizationPickerFragment.kt
++++ b/src/com/android/wallpaper/picker/customization/ui/CustomizationPickerFragment.kt
+@@ -34,6 +34,7 @@ import android.view.accessibility.AccessibilityNodeInfo
+ import android.view.accessibility.AccessibilityNodeProvider
+ import android.widget.FrameLayout
+ import android.widget.LinearLayout
++import android.widget.TextView
+ import android.widget.Toolbar
+ import androidx.activity.OnBackPressedCallback
+ import androidx.activity.addCallback
+@@ -412,6 +413,7 @@ class CustomizationPickerFragment :
+                     view = view,
+                     screen = LOCK_SCREEN,
+                 )
++            initLobbyCustomizationOptionEntries(view = view)
+             val homeScreenCustomizationOptionEntries: List<Pair<CustomizationOption, View>> =
+                 initCustomizationOptionEntries(
+                     customizationOptionsData = customizationOptionsData,
+@@ -1017,6 +1019,19 @@ class CustomizationPickerFragment :
+             )
+         }
+ 
++        val lobbyPreview: View? = previewPager.findViewById(R.id.lobby_preview)
++        val lobbyPreviewLabel: TextView? = previewPager.findViewById(R.id.lobby_preview_label)
++        val lobbyPreviewLabelContainer: View? =
++            previewPager.findViewById(R.id.lobby_preview_label_container)
++        val lobbyPreviewContainer: ViewGroup? =
++            lobbyPreview?.findViewById(R.id.wallpaper_preview_crop)
++        val lobbyPreviewShade: View? =
++            lobbyPreviewContainer?.let { container ->
++                layoutInflater.inflate(R.layout.preview_shade, container, false).also { shade ->
++                    container.addView(shade)
++                }
++            }
++
+         return PreviewPagerViews(
+             previewPager = previewPager,
+             lockPreviewLabel = previewPager.requireViewById(R.id.lock_preview_label),
+@@ -1031,6 +1046,10 @@ class CustomizationPickerFragment :
+             homePreviewShade = homePreviewShade,
+             clockHostView = clockHostView,
+             clockFaceClickDelegateView = rootView.requireViewById(R.id.clock_face_click_delegate),
++            lobbyPreviewLabel = lobbyPreviewLabel,
++            lobbyPreviewLabelContainer = lobbyPreviewLabelContainer,
++            lobbyPreview = lobbyPreview,
++            lobbyPreviewShade = lobbyPreviewShade,
+         )
+     }
+ 
+@@ -1085,6 +1104,39 @@ class CustomizationPickerFragment :
+             )
+         }
+ 
++        previewPagerViews.lobbyPreviewLabel?.let { label ->
++            ColorUpdateBinder.bind(
++                setColor = { color -> label.setTextColor(color) },
++                color = colorUpdateViewModel.colorOnSurface,
++                shouldAnimate = isOnMainScreen,
++                lifecycleOwner = viewLifecycleOwner,
++            )
++        }
++
++        previewPagerViews.lobbyPreviewShade?.let { shade ->
++            ColorUpdateBinder.bind(
++                setColor = { color -> shade.setBackgroundColor(color) },
++                color = colorUpdateViewModel.colorSurfaceContainer,
++                shouldAnimate = { shade.alpha != 0F },
++                lifecycleOwner = viewLifecycleOwner,
++            )
++        }
++
++        previewPagerViews.lobbyPreview?.let { lobbyPreview ->
++            val lobbyPreviewCard: ViewGroup = lobbyPreview.requireViewById(R.id.preview_card)
++            customizationOptionViewUtil.bindLobbyPreview(lobbyPreviewCard, viewLifecycleOwner)
++            lobbyPreviewCard.setOnClickListener {
++                if (customizationPickerViewModel.isLobbySelected.value) {
++                    customizationOptionViewUtil.openLobbySettings(requireContext())
++                } else {
++                    previewPagerViews.previewPager.transitionToState(
++                        R.id.lobby_preview_selected,
++                        ANIMATION_DURATION,
++                    )
++                }
++            }
++        }
++
+         bindPreview(
+             screen = LOCK_SCREEN,
+             previewPager = previewPagerViews.previewPager,
+@@ -1154,6 +1206,24 @@ class CustomizationPickerFragment :
+         )
+     }
+ 
++    private fun initLobbyCustomizationOptionEntries(view: View) {
++        val lobbyContainer =
++            view.findViewById<LinearLayout>(R.id.lobby_customization_option_container) ?: return
++        val lobbyEntries =
++            customizationOptionViewUtil.getLobbyOptionEntries(lobbyContainer, layoutInflater)
++        lobbyEntries.onEachIndexed { index, entryView ->
++            val isFirst = index == 0
++            val isLast = index == lobbyEntries.size - 1
++            entryView.setBackgroundResource(
++                if (isFirst && isLast) R.drawable.customization_option_entry_singleton_background
++                else if (isFirst) R.drawable.customization_option_entry_top_background
++                else if (isLast) R.drawable.customization_option_entry_bottom_background
++                else R.drawable.customization_option_entry_background
++            )
++            lobbyContainer.addView(entryView)
++        }
++    }
++
+     private fun initCustomizationOptionEntries(
+         customizationOptionsData: CustomizationOptionsData,
+         view: View,
+@@ -1378,6 +1448,8 @@ class CustomizationPickerFragment :
+      * onSurfaceDestroyed, during Fragment transition.
+      */
+     private fun setPreviewPagerVisible(previewPager: View, isVisible: Boolean) {
++        val lobbyPreviewLabel: View? = previewPager.findViewById(R.id.lobby_preview_label)
++        val lobbyPreview: View? = previewPager.findViewById(R.id.lobby_preview)
+         val lockPreviewLabel: View = previewPager.requireViewById(R.id.lock_preview_label)
+         val homePreviewLabel: View = previewPager.requireViewById(R.id.home_preview_label)
+         val lockPreview: View = previewPager.requireViewById(R.id.lock_preview)
+@@ -1386,6 +1458,8 @@ class CustomizationPickerFragment :
+         val lockWorkspaceSurface: SurfaceView = lockPreview.requireViewById(R.id.workspace_surface)
+         val homeWallpaperSurface: SurfaceView = homePreview.requireViewById(R.id.wallpaper_surface)
+         val homeWorkspaceSurface: SurfaceView = homePreview.requireViewById(R.id.workspace_surface)
++        lobbyPreviewLabel?.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
++        lobbyPreview?.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+         lockPreviewLabel.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+         lockWallpaperSurface.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+         lockWorkspaceSurface.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+diff --git a/src/com/android/wallpaper/picker/customization/ui/binder/CustomizationPickerBinder2.kt b/src/com/android/wallpaper/picker/customization/ui/binder/CustomizationPickerBinder2.kt
+index efd3467a2..585d0f63f 100644
+--- a/src/com/android/wallpaper/picker/customization/ui/binder/CustomizationPickerBinder2.kt
++++ b/src/com/android/wallpaper/picker/customization/ui/binder/CustomizationPickerBinder2.kt
+@@ -44,6 +44,7 @@ import com.android.wallpaper.picker.data.WallpaperModel
+ import com.android.wallpaper.picker.data.category.CategoryModel
+ import com.android.wallpaper.picker.preview.ui.view.ClickableMotionLayout
+ import com.android.wallpaper.util.CuratedPhotosTimeUtil
++import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.launch
+ 
+ object CustomizationPickerBinder2 {
+@@ -81,6 +82,8 @@ object CustomizationPickerBinder2 {
+         userEventLogger: UserEventLogger,
+         iconStyleViewUtil: IconStyleViewUtil,
+     ) {
++        val lobbyCustomizationOptionContainer: LinearLayout? =
++            view.findViewById(R.id.lobby_customization_option_container)
+         val lockCustomizationOptionContainer: LinearLayout =
+             view.requireViewById(R.id.lock_customization_option_container)
+         val homeCustomizationOptionContainer: LinearLayout =
+@@ -88,13 +91,11 @@ object CustomizationPickerBinder2 {
+         val previewPager: ClickableMotionLayout = view.requireViewById(R.id.preview_pager)
+ 
+         previewPager.setOnTransitionCompleted { currentId ->
+-            val screen =
+-                when (currentId) {
+-                    R.id.lock_preview_selected -> LOCK_SCREEN
+-                    R.id.home_preview_selected -> HOME_SCREEN
+-                    else -> return@setOnTransitionCompleted
+-                }
+-            viewModel.selectPreviewScreen(screen)
++            when (currentId) {
++                R.id.lobby_preview_selected -> viewModel.selectLobbyPreview(true)
++                R.id.lock_preview_selected -> viewModel.selectPreviewScreen(LOCK_SCREEN)
++                R.id.home_preview_selected -> viewModel.selectPreviewScreen(HOME_SCREEN)
++            }
+         }
+ 
+         lifecycleOwner.lifecycleScope.launch {
+@@ -113,24 +114,35 @@ object CustomizationPickerBinder2 {
+                 }
+ 
+                 launch {
+-                    viewModel.selectedPreviewScreen.collect {
+-                        when (it) {
+-                            LOCK_SCREEN -> {
+-                                if (previewPager.currentState != R.id.lock_preview_selected) {
+-                                    previewPager.jumpToState(R.id.lock_preview_selected)
++                    combine(viewModel.selectedPreviewScreen, viewModel.isLobbySelected, ::Pair)
++                        .collect { (screen, isLobby) ->
++                            if (isLobby) {
++                                if (previewPager.currentState != R.id.lobby_preview_selected) {
++                                    previewPager.jumpToState(R.id.lobby_preview_selected)
+                                 }
+-                                lockCustomizationOptionContainer.isInvisible = false
++                                lobbyCustomizationOptionContainer?.isInvisible = false
++                                lockCustomizationOptionContainer.isInvisible = true
+                                 homeCustomizationOptionContainer.isInvisible = true
+-                            }
+-                            HOME_SCREEN -> {
+-                                if (previewPager.currentState != R.id.home_preview_selected) {
+-                                    previewPager.jumpToState(R.id.home_preview_selected)
++                            } else {
++                                lobbyCustomizationOptionContainer?.isInvisible = true
++                                when (screen) {
++                                    LOCK_SCREEN -> {
++                                        if (previewPager.currentState != R.id.lock_preview_selected) {
++                                            previewPager.jumpToState(R.id.lock_preview_selected)
++                                        }
++                                        lockCustomizationOptionContainer.isInvisible = false
++                                        homeCustomizationOptionContainer.isInvisible = true
++                                    }
++                                    HOME_SCREEN -> {
++                                        if (previewPager.currentState != R.id.home_preview_selected) {
++                                            previewPager.jumpToState(R.id.home_preview_selected)
++                                        }
++                                        lockCustomizationOptionContainer.isInvisible = true
++                                        homeCustomizationOptionContainer.isInvisible = false
++                                    }
+                                 }
+-                                lockCustomizationOptionContainer.isInvisible = true
+-                                homeCustomizationOptionContainer.isInvisible = false
+                             }
+                         }
+-                    }
+                 }
+             }
+         }
+diff --git a/src/com/android/wallpaper/picker/customization/ui/binder/PreviewPagerBinder.kt b/src/com/android/wallpaper/picker/customization/ui/binder/PreviewPagerBinder.kt
+index 971cfe676..6d2ec5642 100644
+--- a/src/com/android/wallpaper/picker/customization/ui/binder/PreviewPagerBinder.kt
++++ b/src/com/android/wallpaper/picker/customization/ui/binder/PreviewPagerBinder.kt
+@@ -38,7 +38,8 @@ object PreviewPagerBinder {
+                 launch {
+                     viewModel.isPagerInteractable.collect {
+                         previewPagerViews.previewPager.apply {
+-                            getTransition(R.id.preview_swipe_transition).isEnabled = it
++                            getTransition(R.id.lobby_swipe_transition)?.isEnabled = it
++                            getTransition(R.id.preview_swipe_transition)?.isEnabled = it
+                             shouldInterceptTouch = it
+                         }
+                     }
+diff --git a/src/com/android/wallpaper/picker/customization/ui/util/CustomizationOptionViewUtil.kt b/src/com/android/wallpaper/picker/customization/ui/util/CustomizationOptionViewUtil.kt
+index 02c7186cb..1beedfb1f 100644
+--- a/src/com/android/wallpaper/picker/customization/ui/util/CustomizationOptionViewUtil.kt
++++ b/src/com/android/wallpaper/picker/customization/ui/util/CustomizationOptionViewUtil.kt
+@@ -16,11 +16,13 @@
+ 
+ package com.android.wallpaper.picker.customization.ui.util
+ 
++import android.content.Context
+ import android.view.LayoutInflater
+ import android.view.View
+ import android.view.ViewGroup
+ import android.widget.FrameLayout
+ import android.widget.LinearLayout
++import androidx.lifecycle.LifecycleOwner
+ import com.android.wallpaper.model.Screen
+ import com.android.wallpaper.picker.customization.ui.util.CustomizationOptionUtil.CustomizationOption
+ import com.android.wallpaper.picker.customization.ui.viewmodel.CustomizationOptionsData
+@@ -50,4 +52,13 @@ interface CustomizationOptionViewUtil {
+         parentView: ViewGroup,
+         layoutInflater: LayoutInflater,
+     ): View?
++
++    fun bindLobbyPreview(previewCard: ViewGroup, lifecycleOwner: LifecycleOwner) {}
++
++    fun openLobbySettings(context: Context) {}
++
++    fun getLobbyOptionEntries(
++        optionContainer: LinearLayout,
++        layoutInflater: LayoutInflater,
++    ): List<View> = emptyList()
+ }
+diff --git a/src/com/android/wallpaper/picker/customization/ui/view/PreviewPagerViews.kt b/src/com/android/wallpaper/picker/customization/ui/view/PreviewPagerViews.kt
+index 9b98715f0..7a1ea8601 100644
+--- a/src/com/android/wallpaper/picker/customization/ui/view/PreviewPagerViews.kt
++++ b/src/com/android/wallpaper/picker/customization/ui/view/PreviewPagerViews.kt
+@@ -32,4 +32,8 @@ data class PreviewPagerViews(
+     val homePreviewShade: View,
+     val clockHostView: View?,
+     val clockFaceClickDelegateView: View?,
++    val lobbyPreviewLabel: TextView? = null,
++    val lobbyPreviewLabelContainer: View? = null,
++    val lobbyPreview: View? = null,
++    val lobbyPreviewShade: View? = null,
+ )
+diff --git a/src/com/android/wallpaper/picker/customization/ui/viewmodel/CustomizationPickerViewModel2.kt b/src/com/android/wallpaper/picker/customization/ui/viewmodel/CustomizationPickerViewModel2.kt
+index 1f0946ed8..a2708abe3 100644
+--- a/src/com/android/wallpaper/picker/customization/ui/viewmodel/CustomizationPickerViewModel2.kt
++++ b/src/com/android/wallpaper/picker/customization/ui/viewmodel/CustomizationPickerViewModel2.kt
+@@ -92,10 +92,18 @@ constructor(
+         )
+     val selectedPreviewScreen = _selectedPreviewScreen.asStateFlow()
+ 
++    private val _isLobbySelected = MutableStateFlow(false)
++    val isLobbySelected = _isLobbySelected.asStateFlow()
++
+     fun selectPreviewScreen(screen: Screen) {
++        _isLobbySelected.value = false
+         _selectedPreviewScreen.value = screen
+     }
+ 
++    fun selectLobbyPreview(selected: Boolean) {
++        _isLobbySelected.value = selected
++    }
++
+     val screen =
+         customizationOptionsViewModel.selectedOption
+             .map {
+@@ -121,17 +129,56 @@ constructor(
+         }
+     }
+ 
++    /** Flow of float that emits to trigger the lobby preview to animate to an alpha value. */
++    val lobbyPreviewAlpha: Flow<PreviewAlpha> =
++        combine(screen, isLobbySelected) { navigationScreen, lobbySelected ->
++                when (navigationScreen.first) {
++                    PickerScreen.MAIN ->
++                        if (lobbySelected)
++                            PreviewAlpha(
++                                alpha = PREVIEW_SHOW_ALPHA,
++                                showLabel = true,
++                                shouldAnimate = true,
++                            )
++                        else
++                            PreviewAlpha(
++                                alpha = PREVIEW_FADE_ALPHA,
++                                showLabel = true,
++                                shouldAnimate = true,
++                            )
++                    PickerScreen.CUSTOMIZATION_OPTION ->
++                        PreviewAlpha(
++                            alpha = PREVIEW_HIDE_ALPHA,
++                            showLabel = false,
++                            shouldAnimate = true,
++                        )
++                }
++            }
++            .distinctUntilChanged()
++            .shareIn(viewModelScope, SharingStarted.WhileSubscribed(), 1)
++
++    val lobbyPreviewLabelTextAppearance: Flow<Int> =
++        isLobbySelected.map {
++            if (it) {
++                R.style.TextAppearance_Preview_Label_Selected
++            } else {
++                R.style.TextAppearance_Preview_Label_Unselected
++            }
++        }
++
+     /** Flow of float that emits to trigger the lock screen preview to animate to an alpha value. */
+     val lockPreviewAlpha: Flow<PreviewAlpha> =
+-        combine(isLockPreviewReady, screen, selectedPreviewScreen) {
++        combine(isLockPreviewReady, screen, selectedPreviewScreen, isLobbySelected) {
+                 isPreviewReady,
+                 navigationScreen,
+-                previewScreen ->
++                previewScreen,
++                lobbySelected ->
+                 getPreviewAlpha(
+                     isPreviewReady = isPreviewReady,
+                     navigationScreen = navigationScreen.first,
+                     previewScreen = previewScreen,
+                     targetScreen = LOCK_SCREEN,
++                    lobbySelected = lobbySelected,
+                 )
+             }
+             .distinctUntilChanged()
+@@ -139,8 +186,8 @@ constructor(
+ 
+     /** Flow of a style res Id that represents the home preview label text appearance. */
+     val lockPreviewLabelTextAppearance: Flow<Int> =
+-        selectedPreviewScreen.map {
+-            if (it == LOCK_SCREEN) {
++        combine(selectedPreviewScreen, isLobbySelected) { screen, lobbySelected ->
++            if (!lobbySelected && screen == LOCK_SCREEN) {
+                 R.style.TextAppearance_Preview_Label_Selected
+             } else {
+                 R.style.TextAppearance_Preview_Label_Unselected
+@@ -149,15 +196,17 @@ constructor(
+ 
+     /** Flow of float that emits to trigger the home screen preview to animate to an alpha value. */
+     val homePreviewAlpha: Flow<PreviewAlpha> =
+-        combine(isHomePreviewReady, screen, selectedPreviewScreen) {
++        combine(isHomePreviewReady, screen, selectedPreviewScreen, isLobbySelected) {
+                 isPreviewReady,
+                 navigationScreen,
+-                previewScreen ->
++                previewScreen,
++                lobbySelected ->
+                 getPreviewAlpha(
+                     isPreviewReady = isPreviewReady,
+                     navigationScreen = navigationScreen.first,
+                     previewScreen = previewScreen,
+                     targetScreen = HOME_SCREEN,
++                    lobbySelected = lobbySelected,
+                 )
+             }
+             .distinctUntilChanged()
+@@ -165,8 +214,8 @@ constructor(
+ 
+     /** Flow of a style res Id that represents the home preview label text appearance. */
+     val homePreviewLabelTextAppearance: Flow<Int> =
+-        selectedPreviewScreen.map {
+-            if (it == HOME_SCREEN) {
++        combine(selectedPreviewScreen, isLobbySelected) { screen, lobbySelected ->
++            if (!lobbySelected && screen == HOME_SCREEN) {
+                 R.style.TextAppearance_Preview_Label_Selected
+             } else {
+                 R.style.TextAppearance_Preview_Label_Unselected
+@@ -184,11 +233,12 @@ constructor(
+         navigationScreen: PickerScreen,
+         previewScreen: Screen,
+         targetScreen: Screen,
++        lobbySelected: Boolean = false,
+     ): PreviewAlpha {
+         return if (isPreviewReady) {
+             when (navigationScreen) {
+                 PickerScreen.MAIN ->
+-                    if (previewScreen == targetScreen)
++                    if (!lobbySelected && previewScreen == targetScreen)
+                         PreviewAlpha(
+                             alpha = PREVIEW_SHOW_ALPHA,
+                             showLabel = true,
+@@ -201,8 +251,8 @@ constructor(
+                             shouldAnimate = true,
+                         )
+                 PickerScreen.CUSTOMIZATION_OPTION -> {
+-                    when (previewScreen) {
+-                        targetScreen ->
++                    when {
++                        !lobbySelected && previewScreen == targetScreen ->
+                             PreviewAlpha(
+                                 alpha = PREVIEW_SHOW_ALPHA,
+                                 showLabel = false,
+diff --git a/src/com/android/wallpaper/picker/preview/ui/binder/FullWallpaperPreviewBinder.kt b/src/com/android/wallpaper/picker/preview/ui/binder/FullWallpaperPreviewBinder.kt
+index e3ab62468..1813a3178 100644
+--- a/src/com/android/wallpaper/picker/preview/ui/binder/FullWallpaperPreviewBinder.kt
++++ b/src/com/android/wallpaper/picker/preview/ui/binder/FullWallpaperPreviewBinder.kt
+@@ -425,6 +425,7 @@ object FullWallpaperPreviewBinder {
+                                         parentCoroutineScope = this,
+                                         isFullScreen = true,
+                                         onStartTransition = { onStartTransition?.invoke() },
++                                        screen = config.screen,
+                                     )
+                                 fullResImageView.doOnLayout {
+                                     val imageSize =
+diff --git a/src/com/android/wallpaper/picker/preview/ui/binder/SmallWallpaperPreviewBinder.kt b/src/com/android/wallpaper/picker/preview/ui/binder/SmallWallpaperPreviewBinder.kt
+index 252a6d7ea..5f46791f4 100644
+--- a/src/com/android/wallpaper/picker/preview/ui/binder/SmallWallpaperPreviewBinder.kt
++++ b/src/com/android/wallpaper/picker/preview/ui/binder/SmallWallpaperPreviewBinder.kt
+@@ -208,6 +208,7 @@ object SmallWallpaperPreviewBinder {
+                                         parentCoroutineScope = this,
+                                         onPreviewReady = { onPreviewReady?.invoke(screen) },
+                                         onStartTransition = { onStartTransition?.invoke() },
++                                        screen = screen,
+                                     )
+                                 // This is to possibly shut down all live wallpaper services
+                                 // if they exist; otherwise static wallpaper can not show up.
+diff --git a/src/com/android/wallpaper/picker/preview/ui/binder/StaticWallpaperPreviewBinder.kt b/src/com/android/wallpaper/picker/preview/ui/binder/StaticWallpaperPreviewBinder.kt
+index eb7f57b1c..d2e7a1816 100644
+--- a/src/com/android/wallpaper/picker/preview/ui/binder/StaticWallpaperPreviewBinder.kt
++++ b/src/com/android/wallpaper/picker/preview/ui/binder/StaticWallpaperPreviewBinder.kt
+@@ -31,6 +31,8 @@ import androidx.core.view.doOnLayout
+ import androidx.core.view.isVisible
+ import com.android.app.tracing.TraceUtils.trace
+ import com.android.wallpaper.R
++import com.android.wallpaper.model.Screen
++import com.android.wallpaper.picker.common.preview.ui.binder.StaticPreviewBinder
+ import com.android.wallpaper.picker.preview.shared.model.CropSizeModel
+ import com.android.wallpaper.picker.preview.shared.model.FullPreviewCropModel
+ import com.android.wallpaper.picker.preview.ui.util.FullResImageViewUtil
+@@ -60,11 +62,20 @@ object StaticWallpaperPreviewBinder {
+         isFullScreen: Boolean = false,
+         onPreviewReady: (() -> Unit)? = null,
+         onStartTransition: (() -> Unit)? = null,
++        screen: Screen? = null,
+     ): SurfaceControlViewHost {
+         val fullResImageView =
+             staticPreviewView.requireViewById<SystemScaledSubsamplingScaleImageView>(
+                 R.id.full_res_image
+             )
++        if (screen != null) {
++            StaticPreviewBinder.attachBlueOSWallpaperLook(
++                fullResImageView,
++                screen,
++                displaySize,
++                parentCoroutineScope,
++            )
++        }
+         val lowResImageView = staticPreviewView.requireViewById<ImageView>(R.id.low_res_image)
+ 
+         // surfaceView.width and surfaceFrame.width here can be different,
+diff --git a/src/com/android/wallpaper/picker/preview/ui/view/ClickableMotionLayout.kt b/src/com/android/wallpaper/picker/preview/ui/view/ClickableMotionLayout.kt
+index b742e2640..783513d58 100644
+--- a/src/com/android/wallpaper/picker/preview/ui/view/ClickableMotionLayout.kt
++++ b/src/com/android/wallpaper/picker/preview/ui/view/ClickableMotionLayout.kt
+@@ -59,6 +59,11 @@ class ClickableMotionLayout(context: Context, attrs: AttributeSet?) : MotionLayo
+         onTransitionCompleted = listener
+     }
+ 
++    private fun hasLobbyState(): Boolean = getConstraintSet(R.id.lobby_preview_selected) != null
++
++    private fun leftBoundaryStateId(): Int =
++        if (hasLobbyState()) R.id.lobby_preview_selected else R.id.lock_preview_selected
++
+     override fun onAttachedToWindow() {
+         super.onAttachedToWindow()
+ 
+@@ -91,12 +96,14 @@ class ClickableMotionLayout(context: Context, attrs: AttributeSet?) : MotionLayo
+                         )
+                     }
+ 
+-                    when (endId) {
+-                        R.id.home_preview_selected,
+-                        R.id.lock_preview_selected -> {
+-                            // Update boundary states during normal preview transition
+-                            updateBoundaryStates(progress)
+-                        }
++                    val leftId = leftBoundaryStateId()
++                    if (endId == R.id.home_preview_selected || endId == R.id.lock_preview_selected || endId == R.id.lobby_preview_selected) {
++                        isAtLeftBoundary =
++                            (startId == leftId && progress <= 0.1f) ||
++                                (endId == leftId && progress >= 0.9f)
++                        isAtRightBoundary =
++                            (endId == R.id.home_preview_selected && progress >= 0.9f) ||
++                                (startId == R.id.home_preview_selected && progress <= 0.1f)
+                     }
+                 }
+ 
+@@ -104,6 +111,9 @@ class ClickableMotionLayout(context: Context, attrs: AttributeSet?) : MotionLayo
+                     if (DEBUG) {
+                         Log.d(TAG, "onTransitionCompleted - currentId: $currentId")
+                     }
++                    val leftId = leftBoundaryStateId()
++                    isAtLeftBoundary = currentId == leftId
++                    isAtRightBoundary = currentId == R.id.home_preview_selected
+                     when (currentId) {
+                         R.id.leftEdgeActive,
+                         R.id.rightEdgeActive -> {
+@@ -115,7 +125,7 @@ class ClickableMotionLayout(context: Context, attrs: AttributeSet?) : MotionLayo
+                             postDelayed(
+                                 {
+                                     if (currentId == R.id.leftEdgeActive) {
+-                                        transitionToState(R.id.lock_preview_selected)
++                                        transitionToState(leftId)
+                                     } else {
+                                         transitionToState(R.id.home_preview_selected)
+                                     }
+@@ -164,9 +174,10 @@ class ClickableMotionLayout(context: Context, attrs: AttributeSet?) : MotionLayo
+ 
+                 if (!edgeTransitionInProgress) {
+                     // Check for edge overscroll attempts
++                    val leftId = leftBoundaryStateId()
+                     if (isAtLeftBoundary && deltaX > 0) {
+-                        // Swiping right when already at left boundary (lock preview)
+-                        if (currentState == R.id.lock_preview_selected) {
++                        // Swiping right when already at left boundary
++                        if (currentState == leftId) {
+                             post {
+                                 val leftEdgeTransition = getTransition(R.id.leftEdgeTransition)
+                                 if (leftEdgeTransition != null) {

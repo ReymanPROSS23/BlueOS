@@ -3,3 +3,5 @@ set_prop(system_app, blueos_bootanim_prop)
 
 # Settings > Display > Font
 set_prop(system_app, blueos_font_prop)
+# SystemUI mirrors Secure.blueos_boot_finale -> persist.sys.blueos.boot_finale
+set_prop(platform_app, blueos_bootanim_prop)

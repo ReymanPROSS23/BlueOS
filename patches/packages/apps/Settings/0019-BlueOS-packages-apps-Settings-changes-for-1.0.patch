@@ -1,0 +1,2403 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m89wppy <106643038+m89wppy@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 22:09:44 +0700
+Subject: [PATCH 19/19] BlueOS: packages/apps/Settings changes for 1.0
+
+---
+ AndroidManifest.xml                           |  26 +
+ res/drawable/ic_homepage_blueos.xml           |  15 +
+ .../ic_settings_blueos_expressive.xml         |   5 +
+ res/drawable/ic_settings_blueos_filled.xml    |  30 +
+ res/values-ru/blueos_strings.xml              |  88 +-
+ res/values/blueos_strings.xml                 |  86 +-
+ res/values/colors.xml                         |   2 +
+ res/values/menu_keys.xml                      |   1 +
+ res/xml/blueos_dashboard_fragment.xml         | 259 +++++
+ res/xml/configure_notification_settings.xml   |  14 +
+ res/xml/display_settings.xml                  |  52 +
+ res/xml/gestures.xml                          |  26 +
+ res/xml/security_lockscreen_settings.xml      |  26 +
+ res/xml/sound_settings.xml                    |  15 +
+ res/xml/system_dashboard_fragment.xml         |  21 +
+ res/xml/top_level_settings.xml                |   9 +
+ res/xml/top_level_settings_expressive.xml     |   9 +
+ .../top_level_settings_expressive_desktop.xml |   9 +
+ src/com/android/settings/Settings.java        |   1 +
+ .../settings/blueos/BlueOSAssetsActivity.kt   | 909 +++++++++++++++---
+ .../settings/blueos/BlueOSBackupActivity.kt   | 242 +++++
+ .../blueos/BlueOSDashboardFragment.java       |  42 +
+ .../core/gateway/SettingsGateway.java         |   2 +
+ 23 files changed, 1769 insertions(+), 120 deletions(-)
+ create mode 100644 res/drawable/ic_homepage_blueos.xml
+ create mode 100644 res/drawable/ic_settings_blueos_expressive.xml
+ create mode 100644 res/drawable/ic_settings_blueos_filled.xml
+ create mode 100644 res/xml/blueos_dashboard_fragment.xml
+ create mode 100644 src/com/android/settings/blueos/BlueOSBackupActivity.kt
+ create mode 100644 src/com/android/settings/blueos/BlueOSDashboardFragment.java
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 4ffa0a9d880..7cbae172f35 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -5290,6 +5290,25 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity
++            android:name=".Settings$BlueOSDashboardActivity"
++            android:label="@string/blueos_hub_title"
++            android:exported="true"
++            android:icon="@drawable/ic_homepage_blueos">
++            <intent-filter android:priority="1">
++                <action android:name="org.blueos.intent.action.BLUEOS_HUB" />
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++            <intent-filter android:priority="71">
++                <action android:name="android.intent.action.MAIN" />
++                <category android:name="com.android.settings.SHORTCUT" />
++            </intent-filter>
++            <meta-data android:name="com.android.settings.FRAGMENT_CLASS"
++                       android:value="com.android.settings.blueos.BlueOSDashboardFragment"/>
++            <meta-data android:name="com.android.settings.HIGHLIGHT_MENU_KEY"
++                       android:value="@string/menu_key_blueos"/>
++        </activity>
++
+         <activity
+             android:name=".Settings$SystemDashboardActivity"
+             android:label="@string/header_category_system"
+@@ -6331,6 +6350,13 @@
+             android:label="@string/blueos_thanks_title"
+             android:theme="@android:style/Theme.DeviceDefault.DayNight" />
+ 
++        <!-- BlueOS 0.9: «Настройки BlueOS в файле» (System; Wallpaper & style → «Цвета») -->
++        <activity
++            android:name=".blueos.BlueOSBackupActivity"
++            android:exported="true"
++            android:label="@string/blueos_backup_title"
++            android:theme="@android:style/Theme.DeviceDefault.DayNight" />
++
+         <!-- This is the longest AndroidManifest.xml ever. -->
+ 
+     </application>
+diff --git a/res/drawable/ic_homepage_blueos.xml b/res/drawable/ic_homepage_blueos.xml
+new file mode 100644
+index 00000000000..5c90d11a41a
+--- /dev/null
++++ b/res/drawable/ic_homepage_blueos.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item>
++        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
++            android:width="@dimen/dashboard_tile_image_size"
++            android:height="@dimen/dashboard_tile_image_size"
++            android:color="#FFFFFFFF" />
++    </item>
++    <item
++        android:width="36dp"
++        android:height="36dp"
++        android:start="2dp"
++        android:top="2dp"
++        android:drawable="@drawable/ic_settings_blueos_filled" />
++</layer-list>
+diff --git a/res/drawable/ic_settings_blueos_expressive.xml b/res/drawable/ic_settings_blueos_expressive.xml
+new file mode 100644
+index 00000000000..4f246d70559
+--- /dev/null
++++ b/res/drawable/ic_settings_blueos_expressive.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<com.android.settings.widget.TintDrawable
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:drawable="@drawable/ic_settings_blueos_filled"
++    android:tint="@color/homepage_blueos_foreground" />
+diff --git a/res/drawable/ic_settings_blueos_filled.xml b/res/drawable/ic_settings_blueos_filled.xml
+new file mode 100644
+index 00000000000..b967f9aabb6
+--- /dev/null
++++ b/res/drawable/ic_settings_blueos_filled.xml
+@@ -0,0 +1,30 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="36dp"
++    android:height="36dp"
++    android:viewportWidth="148"
++    android:viewportHeight="148">
++    <group
++        android:translateX="-32.835"
++        android:translateY="34.0">
++        <!-- Blue -->
++        <path
++            android:fillColor="#FF16233A"
++            android:pathData="M46.98,64V59.56H54.32Q56.29,59.56 57.39,58.37Q58.49,57.17 58.49,55.52Q58.49,54.41 58,53.48Q57.5,52.56 56.56,52.02Q55.63,51.48 54.32,51.48H46.98V47.1H53.72Q55.39,47.1 56.41,46.25Q57.43,45.4 57.43,43.71Q57.43,42.02 56.41,41.17Q55.39,40.32 53.72,40.32H46.98V35.88H54.37Q57.15,35.88 59.05,36.91Q60.94,37.93 61.9,39.58Q62.86,41.24 62.86,43.2Q62.86,45.61 61.41,47.35Q59.95,49.09 57.14,49.94L57.39,48.17Q60.5,49.05 62.21,51.07Q63.92,53.09 63.92,55.93Q63.92,58.17 62.82,60Q61.71,61.82 59.61,62.91Q57.51,64 54.52,64ZM42.99,64V35.88H48.4V64ZM67.66,64V35.08H72.92V64ZM85.79,64.42Q83.25,64.42 81.27,63.33Q79.28,62.24 78.17,60.32Q77.05,58.4 77.05,55.89V44.68H82.31V55.76Q82.31,56.96 82.72,57.81Q83.13,58.67 83.92,59.12Q84.71,59.58 85.8,59.58Q87.44,59.58 88.35,58.58Q89.26,57.58 89.26,55.76V44.68H94.52V55.89Q94.52,58.43 93.41,60.35Q92.3,62.27 90.33,63.34Q88.37,64.42 85.79,64.42ZM107.91,64.42Q104.89,64.42 102.52,63.12Q100.14,61.82 98.77,59.52Q97.4,57.23 97.4,54.34Q97.4,51.46 98.75,49.19Q100.09,46.91 102.41,45.58Q104.72,44.26 107.57,44.26Q110.35,44.26 112.49,45.5Q114.62,46.75 115.84,48.93Q117.06,51.11 117.06,53.9Q117.06,54.41 117,54.95Q116.94,55.49 116.8,56.16L100.54,56.19V52.29L114.36,52.26L112.22,53.87Q112.16,52.15 111.62,51Q111.07,49.84 110.06,49.23Q109.04,48.62 107.55,48.62Q105.99,48.62 104.84,49.31Q103.69,50 103.07,51.25Q102.44,52.51 102.44,54.26Q102.44,56.02 103.11,57.31Q103.77,58.61 105,59.3Q106.23,60 107.88,60Q109.34,60 110.55,59.5Q111.76,58.99 112.64,57.99L115.72,61.09Q114.3,62.74 112.28,63.58Q110.26,64.42 107.91,64.42Z" />
++        <!-- OS -->
++        <path
++            android:fillColor="#FF1478E0"
++            android:pathData="M134.05,64.44Q130.96,64.44 128.31,63.32Q125.65,62.2 123.66,60.22Q121.66,58.23 120.55,55.58Q119.43,52.94 119.43,49.9Q119.43,46.85 120.54,44.23Q121.65,41.61 123.62,39.62Q125.6,37.64 128.24,36.54Q130.88,35.44 133.97,35.44Q137.06,35.44 139.7,36.54Q142.34,37.64 144.33,39.62Q146.32,41.61 147.43,44.25Q148.54,46.89 148.54,49.94Q148.54,52.98 147.43,55.62Q146.32,58.26 144.34,60.23Q142.37,62.21 139.74,63.33Q137.1,64.44 134.05,64.44ZM133.97,59.38Q136.66,59.38 138.68,58.18Q140.69,56.98 141.82,54.84Q142.96,52.71 142.96,49.9Q142.96,47.81 142.31,46.09Q141.66,44.37 140.46,43.11Q139.26,41.85 137.62,41.17Q135.98,40.5 133.97,40.5Q131.31,40.5 129.3,41.68Q127.28,42.86 126.15,44.98Q125.01,47.09 125.01,49.9Q125.01,52 125.66,53.75Q126.31,55.51 127.5,56.75Q128.68,58 130.34,58.69Q131.99,59.38 133.97,59.38ZM160.34,64.42Q156.94,64.42 154.52,63.26Q152.11,62.09 150.16,59.77L153.75,56.18Q155.01,57.81 156.64,58.71Q158.27,59.61 160.62,59.61Q162.77,59.61 164.01,58.77Q165.26,57.92 165.26,56.44Q165.26,55.17 164.54,54.37Q163.82,53.56 162.64,53.01Q161.46,52.46 160.04,52Q158.62,51.53 157.2,50.92Q155.79,50.32 154.61,49.41Q153.43,48.51 152.71,47.09Q151.99,45.68 151.99,43.53Q151.99,40.98 153.23,39.18Q154.48,37.37 156.64,36.42Q158.8,35.46 161.53,35.46Q164.4,35.46 166.72,36.53Q169.04,37.59 170.51,39.32L166.91,42.91Q165.68,41.57 164.38,40.92Q163.07,40.27 161.42,40.27Q159.55,40.27 158.48,41Q157.41,41.73 157.41,43.07Q157.41,44.24 158.13,44.96Q158.85,45.68 160.03,46.2Q161.21,46.71 162.63,47.19Q164.05,47.67 165.46,48.28Q166.88,48.9 168.06,49.86Q169.24,50.82 169.96,52.31Q170.68,53.8 170.68,56.02Q170.68,59.93 167.91,62.17Q165.14,64.42 160.34,64.42Z" />
++        <!-- Tilted -10 deg halo over O -->
++        <group
++            android:pivotX="133.99"
++            android:pivotY="18.44"
++            android:rotation="-10">
++            <path
++                android:fillColor="#00000000"
++                android:strokeColor="#FF1478E0"
++                android:strokeWidth="3.5"
++                android:pathData="M116.99,18.44 A17,5 0 1,0 150.99,18.44 A17,5 0 1,0 116.99,18.44 Z" />
++        </group>
++    </group>
++</vector>
+diff --git a/res/values-ru/blueos_strings.xml b/res/values-ru/blueos_strings.xml
+index ef3d851d5ff..5dd2cf751e1 100644
+--- a/res/values-ru/blueos_strings.xml
++++ b/res/values-ru/blueos_strings.xml
+@@ -47,13 +47,24 @@
+         <item>Android</item>
+     </string-array>
+ 
+-    <!-- 0.8.1: «Файлы персонажа» -->
++    <!-- 0.8.1 / 1.1: «Файлы персонажа» (Material 3 Expressive) -->
+     <string name="blueos_assets_title">Файлы персонажа</string>
+-    <string name="blueos_assets_intro">В этой прошивке нет файлов из Blue Archive — их нельзя распространять. Если у вас есть свои файлы игры (модели Ароны и Планы, их голоса, звуки, чиби, лобби, обои в папке «Обои»), выберите папку или архив .zip с ними — в любом виде, как распаковали. BlueOS сам найдёт нужные, проверит и добавит. Файлы останутся только на этом телефоне.</string>
++    <string name="blueos_assets_intro_title">Где взять файлы</string>
++    <string name="blueos_assets_intro">Прошивка не включает ресурсы Blue Archive. Готовые файлы (Арона, Плана, голоса, звуки, 3D-чиби, живые лобби, обои и финал загрузки arona.zip / plana.zip) лежат в Telegram-канале https://t.me/BlueOSfirmware.\n\nВыберите скачанную папку или архив .zip — BlueOS сам найдёт, проверит и разложит всё по местам. Файлы остаются только на вашем телефоне.</string>
++    <string name="blueos_assets_tg_btn">Открыть канал @BlueOSfirmware</string>
++    <string name="blueos_assets_h_add">Добавить файлы</string>
++    <string name="blueos_assets_h_manage">Управление</string>
+     <string name="blueos_assets_folder">Выбрать папку</string>
++    <string name="blueos_assets_folder_d">Распакованная папка — найдёт персонажей, чиби, лобби, обои и финал загрузки</string>
+     <string name="blueos_assets_zip">Выбрать архив .zip</string>
++    <string name="blueos_assets_zip_d">Общий архив с файлами или отдельный финал загрузки (arona.zip / plana.zip)</string>
++    <string name="blueos_assets_again_d">Повторно открыть последний выбранный источник</string>
++    <string name="blueos_assets_status_empty">Файлы персонажа ещё не добавлены</string>
++    <string name="blueos_assets_status_installed">Установлено на телефоне</string>
+     <string name="blueos_assets_apply">Перезагрузить телефон</string>
+     <string name="blueos_assets_delete">Удалить добавленные файлы</string>
++    <string name="blueos_assets_del_pick_d">Удалить отдельные модели, чиби, лобби, обои или финал загрузки</string>
++    <string name="blueos_assets_del_all_d">Полностью очистить папку добавленных ресурсов BlueOS</string>
+     <string name="blueos_assets_added_now">Сейчас добавлено файлов: <xliff:g id="count" example="72">%d</xliff:g></string>
+     <string name="blueos_assets_searching">Ищу нужные файлы…</string>
+     <string name="blueos_assets_copying">Копирую и проверяю…</string>
+@@ -83,13 +94,19 @@
+     <!-- 0.9: choose what to add / remove -->
+     <string name="blueos_assets_pick_title">Что добавить</string>
+     <string name="blueos_assets_pick_add">Добавить</string>
+-    <string name="blueos_assets_pick_all">Отметить всё</string>
++    <string name="blueos_assets_pick_add_count">Добавить (<xliff:g id="count" example="5">%d</xliff:g>)</string>
++    <string name="blueos_assets_pick_add_all">Добавить всё</string>
++    <string name="blueos_assets_pick_all">Выбрать всё</string>
+     <string name="blueos_assets_pick_none">Снять всё</string>
++    <string name="blueos_assets_pick_summary">Выбрано: <xliff:g id="picked" example="4">%1$d</xliff:g> из <xliff:g id="total" example="12">%2$d</xliff:g></string>
+     <string name="blueos_assets_have">уже есть</string>
+     <string name="blueos_assets_p_arona">Арона: модель, голос, звуки эмоций, парта</string>
+     <string name="blueos_assets_p_plana">Плана: модель и голос</string>
+     <string name="blueos_assets_p_ui">Звуки BlueOS: блокировка и касания</string>
+     <string name="blueos_assets_p_melodies">Мелодии звонка, уведомления, будильники</string>
++    <string name="blueos_assets_k_boot_finale">Финал загрузки</string>
++    <string name="blueos_assets_boot_finale">Финал загрузки: <xliff:g id="names" example="Арона, Плана">%s</xliff:g></string>
++    <string name="blueos_assets_boot_finale_bad">Пропущен архив финала загрузки: не найдены desc.txt и кадры</string>
+     <string name="blueos_assets_k_chibi">Чиби</string>
+     <string name="blueos_assets_k_chibi_voice">Голос чиби</string>
+     <string name="blueos_assets_k_lobby">Лобби</string>
+@@ -119,4 +136,69 @@
+     <string name="blueos_thanks_offline">Не удалось обновить список, показан сохранённый %1$s.</string>
+     <string name="blueos_thanks_failed">Не удалось загрузить список. Проверьте интернет и откройте страницу ещё раз.</string>
+     <string name="blueos_page_back">Назад</string>
++    <!-- 0.9 «Настройки BlueOS в файле» -->
++    <string name="blueos_backup_title">Настройки BlueOS в файле</string>
++    <string name="blueos_backup_summary">Сохранить или перенести всё, что настроено в BlueOS</string>
++    <string name="blueos_backup_intro">Здесь можно сохранить все настройки BlueOS в один файл: цвета, часы, персонажа, виджеты, погоду, лобби, чиби и желе. Из этого файла их можно вернуть после сброса или перенести на другой телефон. Обои и файлы персонажа в файл не входят.</string>
++    <string name="blueos_backup_save">Сохранить в файл</string>
++    <string name="blueos_backup_save_d">Вы выберете, куда положить файл</string>
++    <string name="blueos_backup_load">Загрузить из файла</string>
++    <string name="blueos_backup_load_d">Нынешние настройки BlueOS заменятся настройками из файла</string>
++    <string name="blueos_backup_file">BlueOS-настройки-<xliff:g id="date">%1$s</xliff:g></string>
++    <string name="blueos_backup_saved">Готово. Сохранено настроек: <xliff:g id="count">%1$d</xliff:g>.</string>
++    <string name="blueos_backup_loaded">Готово. Загружено настроек: <xliff:g id="count">%1$d</xliff:g>.</string>
++    <string name="blueos_backup_error">Не получилось: <xliff:g id="error">%1$s</xliff:g></string>
++    <string name="blueos_backup_not_ours">Это не файл с настройками BlueOS.</string>
++    <string name="blueos_backup_confirm">Заменить нынешние настройки BlueOS настройками из файла (<xliff:g id="from">%1$s</xliff:g>)? Вернуть нынешние можно, только если сначала сохранить их в файл.</string>
++    <string name="blueos_backup_replace">Заменить</string>
++    <!-- 1.0: категории настроек и поиск -->
++    <string name="blueos_cat_gestures_title">Жесты и окна BlueOS</string>
++    <string name="blueos_cat_gestures_summary">Плавающие окна, боковая панель и три быстрых действия при долгом свайпе «Назад»</string>
++    <string name="blueos_cat_gestures_keywords">маленькое окно, окно, плавающие окна, боковая панель, свайп назад, три действия</string>
++    <string name="blueos_cat_island_title">Динамический остров</string>
++    <string name="blueos_cat_island_summary">Звонки, музыка, таймер, запись экрана и принудительное закрытие</string>
++    <string name="blueos_cat_island_keywords">динамический остров, остров, звонки, музыка, таймер, запись экрана, закрытие</string>
++    <string name="blueos_cat_display_colors_title">Цвета, размытие и подписи BlueOS</string>
++    <string name="blueos_cat_display_colors_summary">Размытие и затемнение обоев, защита читаемости, подписи значков и AOD</string>
++    <string name="blueos_cat_display_colors_keywords">размытие, затемнение, подписи, названия, виджеты, значки, нимб, финал загрузки</string>
++    <string name="blueos_cat_display_motion_title">Анимации и движение BlueOS</string>
++    <string name="blueos_cat_display_motion_summary">Плавные переходы приложений, наклон, инерция и реакции на встряхивание</string>
++    <string name="blueos_cat_display_motion_keywords">анимации, плавная, переходы, наклон, инерция</string>
++    <!-- 1.0 UX redesign: BlueOS Settings Hub & Distributed Entries -->
++    <string name="blueos_hub_title">BlueOS</string>
++    <string name="blueos_hub_summary">Оформление, Dynamic Island, персонажи, жесты и резервная копия</string>
++    <string name="blueos_hub_cat_appearance">Внешний вид и экраны</string>
++    <string name="blueos_hub_cat_island">Dynamic Island и уведомления</string>
++    <string name="blueos_hub_cat_characters">Персонажи и звук</string>
++    <string name="blueos_hub_cat_gestures">Жесты, окна и анимации</string>
++    <string name="blueos_hub_cat_system">Система BlueOS</string>
++    <string name="blueos_cat_lock_clock_title">Часы и нимб BlueOS</string>
++    <string name="blueos_cat_lock_clock_summary">Размер часов, живой нимб и подписи</string>
++    <string name="blueos_cat_lock_clock_keywords">часы, нимб, экран блокировки, размер часов</string>
++    <string name="blueos_cat_home_title">Виджеты, значки и эквалайзер BlueOS</string>
++    <string name="blueos_cat_home_summary">Прозрачность и размытие карточек, скругление значков, эквалайзер на обоях</string>
++    <string name="blueos_cat_home_keywords">виджеты, карточки, значки, скругление, эквалайзер, живые эффекты</string>
++    <string name="blueos_cat_weather_title">Живая погода на экране</string>
++    <string name="blueos_cat_weather_summary">Город, виджеты и эффект дождя, снега или солнца на обоях</string>
++    <string name="blueos_cat_weather_keywords">погода, дождь, снег, город, обои</string>
++    <string name="blueos_cat_jelly_title">Эффект «Желе» на обоях</string>
++    <string name="blueos_cat_jelly_summary">Выбранные области обоев пружинят от касаний и наклона телефона</string>
++    <string name="blueos_cat_jelly_keywords">желе, обои, пружина, эффекты</string>
++    <string name="blueos_cat_arona_title">Арона и Плана</string>
++    <string name="blueos_cat_arona_summary">Персонаж на экране блокировки, касания, реплики и виджет</string>
++    <string name="blueos_cat_arona_keywords">арона, плана, персонаж, блокировка, виджет</string>
++    <string name="blueos_cat_sound_title">Громкость и голос персонажей BlueOS</string>
++    <string name="blueos_cat_sound_summary">Отдельный уровень громкости, озвучка Ароны, лобби и 3D-чиби</string>
++    <string name="blueos_cat_sound_keywords">громкость персонажей, звук, голос, арона, плана, чиби, лобби</string>
++    <string name="blueos_cat_lobby_title">Живое лобби</string>
++    <string name="blueos_cat_lobby_summary">Свайп вправо с экрана блокировки открывает живую сцену из игры</string>
++    <string name="blueos_cat_lobby_keywords">лобби, мемориал, экран блокировки</string>
++    <string name="blueos_cat_chibi_title">3D-чиби на рабочем столе</string>
++    <string name="blueos_cat_chibi_summary">Маленькие ученицы гуляют и сидят на виджетах</string>
++    <string name="blueos_cat_chibi_keywords">чиби, 3d, рабочий стол, ученицы</string>
++    <string name="blueos_cat_assets_summary">Добавление и удаление моделей Ароны, Планы, чиби, лобби и обоев</string>
++    <string name="blueos_cat_assets_keywords">файлы персонажа, арона, плана, чиби, лобби, ресурсы</string>
++    <string name="blueos_cat_boot_system_title">Финал загрузки и разблокировка</string>
++    <string name="blueos_cat_boot_system_summary">Выбор финала анимации загрузки и настройка разблокировки по лицу</string>
++    <string name="blueos_cat_boot_system_keywords">финал загрузки, бутанимация, разблокировка по лицу</string>
+ </resources>
+diff --git a/res/values/blueos_strings.xml b/res/values/blueos_strings.xml
+index 57e43ce9921..723b3797fbc 100644
+--- a/res/values/blueos_strings.xml
++++ b/res/values/blueos_strings.xml
+@@ -53,13 +53,24 @@
+         <item>Android</item>
+     </string-array>
+ 
+-    <!-- 0.8.1: the user adds the characters' files (BlueOSAssetsActivity) -->
++    <!-- 0.8.1 / 1.1: Character files (Material 3 Expressive) -->
+     <string name="blueos_assets_title">Character files</string>
+-    <string name="blueos_assets_intro">This build has no files from Blue Archive — they can\'t be shared. If you have your own game files (the Arona and Plana models, their voices, sounds, chibis, memorial lobbies, wallpapers in a folder «Wallpapers»), pick a folder or a .zip with them, in any layout. BlueOS finds what it needs, checks it and adds it. The files stay on this phone only.</string>
++    <string name="blueos_assets_intro_title">Where to get files</string>
++    <string name="blueos_assets_intro">This firmware does not bundle Blue Archive assets. Ready-to-use packs (Arona, Plana, voices, sounds, 3D chibis, memorial lobbies, wallpapers, and boot finales arona.zip / plana.zip) are available in our Telegram channel https://t.me/BlueOSfirmware.\n\nPick the downloaded folder or .zip archive — BlueOS automatically finds, verifies, and installs everything locally on your device.</string>
++    <string name="blueos_assets_tg_btn">Open @BlueOSfirmware</string>
++    <string name="blueos_assets_h_add">Add files</string>
++    <string name="blueos_assets_h_manage">Manage</string>
+     <string name="blueos_assets_folder">Pick a folder</string>
++    <string name="blueos_assets_folder_d">Unpacked folder — detects characters, chibis, lobbies, wallpapers &amp; boot finales</string>
+     <string name="blueos_assets_zip">Pick a .zip archive</string>
++    <string name="blueos_assets_zip_d">Full asset pack or a standalone boot finale zip (arona.zip / plana.zip)</string>
++    <string name="blueos_assets_again_d">Re-open your last picked folder or archive</string>
++    <string name="blueos_assets_status_empty">No character files added yet</string>
++    <string name="blueos_assets_status_installed">Installed on device</string>
+     <string name="blueos_assets_apply">Restart the phone</string>
+     <string name="blueos_assets_delete">Remove added files</string>
++    <string name="blueos_assets_del_pick_d">Remove individual characters, chibis, lobbies, wallpapers, or boot finales</string>
++    <string name="blueos_assets_del_all_d">Clear all imported BlueOS character assets</string>
+     <string name="blueos_assets_added_now">Files added now: <xliff:g id="count" example="72">%d</xliff:g></string>
+     <string name="blueos_assets_searching">Looking for the files…</string>
+     <string name="blueos_assets_copying">Copying and checking…</string>
+@@ -90,13 +101,19 @@
+     <!-- 0.9: choose what to add / remove -->
+     <string name="blueos_assets_pick_title">What to add</string>
+     <string name="blueos_assets_pick_add">Add</string>
++    <string name="blueos_assets_pick_add_count">Add (<xliff:g id="count" example="5">%d</xliff:g>)</string>
++    <string name="blueos_assets_pick_add_all">Add all</string>
+     <string name="blueos_assets_pick_all">Select all</string>
+     <string name="blueos_assets_pick_none">Clear all</string>
++    <string name="blueos_assets_pick_summary">Selected: <xliff:g id="picked" example="4">%1$d</xliff:g> of <xliff:g id="total" example="12">%2$d</xliff:g></string>
+     <string name="blueos_assets_have">already added</string>
+     <string name="blueos_assets_p_arona">Arona: model, voice, emotion sounds, desk</string>
+     <string name="blueos_assets_p_plana">Plana: model and voice</string>
+     <string name="blueos_assets_p_ui">BlueOS sounds: lock and touch</string>
+     <string name="blueos_assets_p_melodies">Ringtones, notifications, alarms</string>
++    <string name="blueos_assets_k_boot_finale">Boot finale</string>
++    <string name="blueos_assets_boot_finale">Boot finale: <xliff:g id="names" example="Arona, Plana">%s</xliff:g></string>
++    <string name="blueos_assets_boot_finale_bad">Skipped boot finale archive: desc.txt and frames not found</string>
+     <string name="blueos_assets_k_chibi">Chibi</string>
+     <string name="blueos_assets_k_chibi_voice">Chibi voice</string>
+     <string name="blueos_assets_k_lobby">Lobby</string>
+@@ -127,4 +144,69 @@
+     <string name="blueos_thanks_offline">Could not update the list, showing the one saved on %1$s.</string>
+     <string name="blueos_thanks_failed">Could not load the list. Check the internet connection and open this page again.</string>
+     <string name="blueos_page_back">Back</string>
++    <!-- 0.9 «Настройки BlueOS в файле» -->
++    <string name="blueos_backup_title">BlueOS settings in a file</string>
++    <string name="blueos_backup_summary">Save or move everything set up in BlueOS</string>
++    <string name="blueos_backup_intro">Save all BlueOS settings to one file: colours, clock, character, widgets, weather, lobby, chibis and jelly. From that file you can get them back after a reset or move them to another phone. The wallpaper and the character files are not in it.</string>
++    <string name="blueos_backup_save">Save to a file</string>
++    <string name="blueos_backup_save_d">You choose where to put the file</string>
++    <string name="blueos_backup_load">Load from a file</string>
++    <string name="blueos_backup_load_d">The BlueOS settings you have now are replaced by the ones in the file</string>
++    <string name="blueos_backup_file">BlueOS-settings-<xliff:g id="date">%1$s</xliff:g></string>
++    <string name="blueos_backup_saved">Done. Settings saved: <xliff:g id="count">%1$d</xliff:g>.</string>
++    <string name="blueos_backup_loaded">Done. Settings loaded: <xliff:g id="count">%1$d</xliff:g>.</string>
++    <string name="blueos_backup_error">Something went wrong: <xliff:g id="error">%1$s</xliff:g></string>
++    <string name="blueos_backup_not_ours">This is not a BlueOS settings file.</string>
++    <string name="blueos_backup_confirm">Replace your BlueOS settings with the ones from the file (<xliff:g id="from">%1$s</xliff:g>)? The current ones can only come back if you save them to a file first.</string>
++    <string name="blueos_backup_replace">Replace</string>
++    <!-- 1.0: Settings categories & search keywords -->
++    <string name="blueos_cat_gestures_title">BlueOS gestures &amp; windows</string>
++    <string name="blueos_cat_gestures_summary">Floating windows, edge side panel, and three quick actions on long Back swipe</string>
++    <string name="blueos_cat_gestures_keywords">small window, floating window, side panel, back swipe, three actions, edge gesture</string>
++    <string name="blueos_cat_island_title">Dynamic Island</string>
++    <string name="blueos_cat_island_summary">Calls, music, timer, screen recording and force-close pill around camera</string>
++    <string name="blueos_cat_island_keywords">dynamic island, island, calls, music, timer, screen recording, force close</string>
++    <string name="blueos_cat_display_colors_title">BlueOS colors, blur &amp; labels</string>
++    <string name="blueos_cat_display_colors_summary">Wallpaper blur and dimming, readability protection, icon labels, and AOD</string>
++    <string name="blueos_cat_display_colors_keywords">blur, dim, labels, app names, widgets, icons, halo, boot finale</string>
++    <string name="blueos_cat_display_motion_title">BlueOS animations &amp; motion</string>
++    <string name="blueos_cat_display_motion_summary">Smooth app transitions, tilt, inertia, and fall/shake reactions</string>
++    <string name="blueos_cat_display_motion_keywords">animations, smooth, app transitions, tilt, inertia</string>
++    <!-- 1.0 UX redesign: BlueOS Settings Hub & Distributed Entries -->
++    <string name="blueos_hub_title">BlueOS</string>
++    <string name="blueos_hub_summary">Personalization, Dynamic Island, companions, gestures and backup</string>
++    <string name="blueos_hub_cat_appearance">Appearance &amp; Screens</string>
++    <string name="blueos_hub_cat_island">Dynamic Island &amp; Notifications</string>
++    <string name="blueos_hub_cat_characters">Companions &amp; Sound</string>
++    <string name="blueos_hub_cat_gestures">Gestures, Windows &amp; Animations</string>
++    <string name="blueos_hub_cat_system">BlueOS System</string>
++    <string name="blueos_cat_lock_clock_title">BlueOS clock &amp; halo</string>
++    <string name="blueos_cat_lock_clock_summary">Digit size, live halo ring and captions</string>
++    <string name="blueos_cat_lock_clock_keywords">clock, halo, lock screen, clock size</string>
++    <string name="blueos_cat_home_title">BlueOS widgets, icons &amp; equalizer</string>
++    <string name="blueos_cat_home_summary">Card blur &amp; transparency, icon shape roundness, wallpaper equalizer</string>
++    <string name="blueos_cat_home_keywords">widgets, cards, icons, roundness, equalizer, live effects</string>
++    <string name="blueos_cat_weather_title">Live screen weather</string>
++    <string name="blueos_cat_weather_summary">City, widgets and live rain, snow or sun effects on wallpaper</string>
++    <string name="blueos_cat_weather_keywords">weather, rain, snow, city, wallpaper</string>
++    <string name="blueos_cat_jelly_title">Jelly wallpaper effect</string>
++    <string name="blueos_cat_jelly_summary">Selected wallpaper areas spring and wobble on touch and tilt</string>
++    <string name="blueos_cat_jelly_keywords">jelly, wallpaper, wobble, effects</string>
++    <string name="blueos_cat_arona_title">Arona &amp; Plana</string>
++    <string name="blueos_cat_arona_summary">Lock screen companion, touch reactions, replies and widget</string>
++    <string name="blueos_cat_arona_keywords">arona, plana, companion, character, lock screen, widget</string>
++    <string name="blueos_cat_sound_title">BlueOS character volume &amp; voices</string>
++    <string name="blueos_cat_sound_summary">Dedicated character volume level, Arona, lobby and chibi audio</string>
++    <string name="blueos_cat_sound_keywords">character volume, sound, voice, arona, plana, chibi, lobby</string>
++    <string name="blueos_cat_lobby_title">Live lobby</string>
++    <string name="blueos_cat_lobby_summary">Swipe right from the lock screen for an animated memorial lobby</string>
++    <string name="blueos_cat_lobby_keywords">lobby, memorial lobby, lock screen</string>
++    <string name="blueos_cat_chibi_title">3D Chibis on home screen</string>
++    <string name="blueos_cat_chibi_summary">Little characters walking and sitting on your home screen widgets</string>
++    <string name="blueos_cat_chibi_keywords">chibi, 3d, home screen, widgets</string>
++    <string name="blueos_cat_assets_summary">Import or remove Arona, Plana, chibi, lobby and wallpaper files</string>
++    <string name="blueos_cat_assets_keywords">character files, arona, plana, chibi, lobby, assets</string>
++    <string name="blueos_cat_boot_system_title">Boot finale &amp; unlock</string>
++    <string name="blueos_cat_boot_system_summary">Custom boot animation ending and face unlock setup</string>
++    <string name="blueos_cat_boot_system_keywords">boot finale, boot animation, face unlock</string>
+ </resources>
+diff --git a/res/values/colors.xml b/res/values/colors.xml
+index 4d076e2b82d..b0786e9ed0a 100644
+--- a/res/values/colors.xml
++++ b/res/values/colors.xml
+@@ -72,6 +72,8 @@
+     <color name="homepage_display_background">@color/homepage_orange_bg</color>
+     <color name="homepage_wallpaper_foreground">@color/homepage_orange_fg</color>
+     <color name="homepage_wallpaper_background">@color/homepage_orange_bg</color>
++    <color name="homepage_blueos_foreground">@color/homepage_blue_fg</color>
++    <color name="homepage_blueos_background">@color/homepage_blue_bg</color>
+     <color name="homepage_storage_foreground">@color/homepage_yellow_fg</color>
+     <color name="homepage_storage_background">@color/homepage_yellow_bg</color>
+     <color name="homepage_battery_foreground">@color/homepage_green_fg</color>
+diff --git a/res/values/menu_keys.xml b/res/values/menu_keys.xml
+index 0bec725f6c1..043627c1128 100644
+--- a/res/values/menu_keys.xml
++++ b/res/values/menu_keys.xml
+@@ -28,6 +28,7 @@
+     <string name="menu_key_priority_modes" translatable="false">top_level_priority_modes</string>
+     <string name="menu_key_display" translatable="false">top_level_display</string>
+     <string name="menu_key_wallpaper" translatable="false">top_level_wallpaper</string>
++    <string name="menu_key_blueos" translatable="false">top_level_blueos</string>
+     <string name="menu_key_accessibility" translatable="false">top_level_accessibility</string>
+     <string name="menu_key_safety_center" translatable="false">top_level_safety_center</string>
+     <string name="menu_key_security" translatable="false">top_level_security</string>
+diff --git a/res/xml/blueos_dashboard_fragment.xml b/res/xml/blueos_dashboard_fragment.xml
+new file mode 100644
+index 00000000000..9c71da11e67
+--- /dev/null
++++ b/res/xml/blueos_dashboard_fragment.xml
+@@ -0,0 +1,259 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- BlueOS central Settings hub -->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:key="blueos_dashboard_screen"
++    android:title="@string/blueos_hub_title">
++
++    <!-- 1. Appearance & Screens -->
++    <PreferenceCategory
++        android:key="blueos_hub_appearance_category"
++        android:title="@string/blueos_hub_cat_appearance"
++        android:order="10">
++
++        <Preference
++            android:key="blueos_hub_clock"
++            android:title="@string/blueos_cat_lock_clock_title"
++            android:summary="@string/blueos_cat_lock_clock_summary"
++            settings:keywords="@string/blueos_cat_lock_clock_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="clock" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_hub_home"
++            android:title="@string/blueos_cat_home_title"
++            android:summary="@string/blueos_cat_home_summary"
++            settings:keywords="@string/blueos_cat_home_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="home" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_hub_colors"
++            android:title="@string/blueos_cat_display_colors_title"
++            android:summary="@string/blueos_cat_display_colors_summary"
++            settings:keywords="@string/blueos_cat_display_colors_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="colors" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_hub_weather"
++            android:title="@string/blueos_cat_weather_title"
++            android:summary="@string/blueos_cat_weather_summary"
++            settings:keywords="@string/blueos_cat_weather_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="weather" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_hub_jelly"
++            android:title="@string/blueos_cat_jelly_title"
++            android:summary="@string/blueos_cat_jelly_summary"
++            settings:keywords="@string/blueos_cat_jelly_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="jelly" />
++            </intent>
++        </Preference>
++
++        <com.android.settings.display.BlueOSFontPreference
++            android:key="blueos_hub_font"
++            android:title="@string/blueos_font_title"
++            android:dialogTitle="@string/blueos_font_title"
++            android:entries="@array/blueos_font_entries"
++            android:entryValues="@array/blueos_font_values"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.BlueOSFontPreferenceController" />
++    </PreferenceCategory>
++
++    <!-- 2. Dynamic Island & Notifications -->
++    <PreferenceCategory
++        android:key="blueos_hub_island_category"
++        android:title="@string/blueos_hub_cat_island"
++        android:order="20">
++
++        <Preference
++            android:key="blueos_hub_island"
++            android:title="@string/blueos_cat_island_title"
++            android:summary="@string/blueos_cat_island_summary"
++            settings:keywords="@string/blueos_cat_island_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="island" />
++            </intent>
++        </Preference>
++    </PreferenceCategory>
++
++    <!-- 3. Characters & Sound -->
++    <PreferenceCategory
++        android:key="blueos_hub_characters_category"
++        android:title="@string/blueos_hub_cat_characters"
++        android:order="30">
++
++        <Preference
++            android:key="blueos_hub_arona"
++            android:title="@string/blueos_cat_arona_title"
++            android:summary="@string/blueos_cat_arona_summary"
++            settings:keywords="@string/blueos_cat_arona_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="arona" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_hub_character_sound"
++            android:title="@string/blueos_cat_sound_title"
++            android:summary="@string/blueos_cat_sound_summary"
++            settings:keywords="@string/blueos_cat_sound_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="character_sound" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_hub_lobby"
++            android:title="@string/blueos_cat_lobby_title"
++            android:summary="@string/blueos_cat_lobby_summary"
++            settings:keywords="@string/blueos_cat_lobby_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="lobby" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_hub_chibi"
++            android:title="@string/blueos_cat_chibi_title"
++            android:summary="@string/blueos_cat_chibi_summary"
++            settings:keywords="@string/blueos_cat_chibi_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="chibi" />
++            </intent>
++        </Preference>
++    </PreferenceCategory>
++
++    <!-- 4. Gestures, Windows & Animations -->
++    <PreferenceCategory
++        android:key="blueos_hub_gestures_category"
++        android:title="@string/blueos_hub_cat_gestures"
++        android:order="40">
++
++        <Preference
++            android:key="blueos_hub_gestures"
++            android:title="@string/blueos_cat_gestures_title"
++            android:summary="@string/blueos_cat_gestures_summary"
++            settings:keywords="@string/blueos_cat_gestures_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="gestures" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_hub_motion"
++            android:title="@string/blueos_cat_display_motion_title"
++            android:summary="@string/blueos_cat_display_motion_summary"
++            settings:keywords="@string/blueos_cat_display_motion_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="motion" />
++            </intent>
++        </Preference>
++    </PreferenceCategory>
++
++    <!-- 5. BlueOS System -->
++    <PreferenceCategory
++        android:key="blueos_hub_system_category"
++        android:title="@string/blueos_hub_cat_system"
++        android:order="50">
++
++        <Preference
++            android:key="blueos_hub_assets"
++            android:title="@string/blueos_assets_title"
++            android:summary="@string/blueos_cat_assets_summary"
++            settings:keywords="@string/blueos_cat_assets_keywords">
++            <intent
++                android:targetPackage="com.android.settings"
++                android:targetClass="com.android.settings.blueos.BlueOSAssetsActivity" />
++        </Preference>
++
++        <ListPreference
++            android:key="blueos_hub_boot_animation"
++            android:title="@string/blueos_boot_animation_title"
++            android:dialogTitle="@string/blueos_boot_animation_title"
++            android:entries="@array/blueos_boot_animation_entries"
++            android:entryValues="@array/blueos_boot_animation_values"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.BlueOSBootAnimationPreferenceController" />
++
++        <Preference
++            android:key="blueos_hub_boot_system"
++            android:title="@string/blueos_cat_boot_system_title"
++            android:summary="@string/blueos_cat_boot_system_summary"
++            settings:keywords="@string/blueos_cat_boot_system_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="boot_system" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_hub_backup"
++            android:title="@string/blueos_backup_title"
++            android:summary="@string/blueos_backup_summary"
++            android:icon="@drawable/ic_restore">
++            <intent
++                android:targetPackage="com.android.settings"
++                android:targetClass="com.android.settings.blueos.BlueOSBackupActivity" />
++        </Preference>
++
++        <Preference
++            android:key="blueos_hub_thanks"
++            android:title="@string/blueos_thanks_title"
++            android:summary="@string/blueos_thanks_summary">
++            <intent
++                android:targetPackage="com.android.settings"
++                android:targetClass="com.android.settings.blueos.BlueOSThanksActivity" />
++        </Preference>
++    </PreferenceCategory>
++</PreferenceScreen>
+diff --git a/res/xml/configure_notification_settings.xml b/res/xml/configure_notification_settings.xml
+index a9bc5419bdf..29ce5193ec7 100644
+--- a/res/xml/configure_notification_settings.xml
++++ b/res/xml/configure_notification_settings.xml
+@@ -238,5 +238,19 @@
+             android:key="notification_lights"
+             settings:requiresConfig="@*android:bool/config_intrusiveNotificationLed"
+             settings:replacesKey="notification_pulse" />
++
++        <Preference
++            android:key="blueos_dynamic_island"
++            android:order="35"
++            android:title="@string/blueos_cat_island_title"
++            android:summary="@string/blueos_cat_island_summary"
++            settings:keywords="@string/blueos_cat_island_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="island" />
++            </intent>
++        </Preference>
+     </PreferenceCategory>
+ </PreferenceScreen>
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 6cc394735c0..fc419a2a251 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -311,5 +311,57 @@
+             android:key="vr_display_pref"
+             android:title="@string/display_vr_pref_title"
+             android:fragment="com.android.settings.display.VrDisplayPreferencePicker"/>
++
++        <Preference
++            android:key="blueos_display_lock"
++            android:title="@string/blueos_cat_lock_clock_title"
++            android:summary="@string/blueos_cat_lock_clock_summary"
++            settings:keywords="@string/blueos_cat_lock_clock_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="clock" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_display_home"
++            android:title="@string/blueos_cat_home_title"
++            android:summary="@string/blueos_cat_home_summary"
++            settings:keywords="@string/blueos_cat_home_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="home" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_display_colors"
++            android:title="@string/blueos_cat_display_colors_title"
++            android:summary="@string/blueos_cat_display_colors_summary"
++            settings:keywords="@string/blueos_cat_display_colors_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="colors" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_display_motion"
++            android:title="@string/blueos_cat_display_motion_title"
++            android:summary="@string/blueos_cat_display_motion_summary"
++            settings:keywords="@string/blueos_cat_display_motion_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="motion" />
++            </intent>
++        </Preference>
+     </PreferenceCategory>
+ </PreferenceScreen>
+diff --git a/res/xml/gestures.xml b/res/xml/gestures.xml
+index 2b18c0cf06e..b336009017c 100644
+--- a/res/xml/gestures.xml
++++ b/res/xml/gestures.xml
+@@ -87,4 +87,30 @@
+         android:title="@string/gesture_prevent_ringing_screen_title"
+         android:fragment="com.android.settings.gestures.PreventRingingGestureSettings"
+         settings:controller="com.android.settings.gestures.PreventRingingParentPreferenceController" />
++
++    <Preference
++        android:key="blueos_gestures_windows"
++        android:title="@string/blueos_cat_gestures_title"
++        android:summary="@string/blueos_cat_gestures_summary"
++        settings:keywords="@string/blueos_cat_gestures_keywords">
++        <intent
++            android:action="org.blueos.intent.action.SETTINGS"
++            android:targetPackage="com.android.wallpaper"
++            android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++            <extra android:name="blueos_page" android:value="gestures" />
++        </intent>
++    </Preference>
++
++    <Preference
++        android:key="blueos_gestures_motion"
++        android:title="@string/blueos_cat_display_motion_title"
++        android:summary="@string/blueos_cat_display_motion_summary"
++        settings:keywords="@string/blueos_cat_display_motion_keywords">
++        <intent
++            android:action="org.blueos.intent.action.SETTINGS"
++            android:targetPackage="com.android.wallpaper"
++            android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++            <extra android:name="blueos_page" android:value="motion" />
++        </intent>
++    </Preference>
+ </PreferenceScreen>
+diff --git a/res/xml/security_lockscreen_settings.xml b/res/xml/security_lockscreen_settings.xml
+index 49a56255981..b22799bdd2b 100644
+--- a/res/xml/security_lockscreen_settings.xml
++++ b/res/xml/security_lockscreen_settings.xml
+@@ -94,6 +94,32 @@
+             android:title="@string/lockscreen_double_line_clock_setting_toggle"
+             android:summary="@string/lockscreen_double_line_clock_summary"
+             settings:controller="com.android.settings.display.LockscreenClockPreferenceController" />
++
++        <Preference
++            android:key="blueos_lockscreen_clock"
++            android:title="@string/blueos_cat_lock_clock_title"
++            android:summary="@string/blueos_cat_lock_clock_summary"
++            settings:keywords="@string/blueos_cat_lock_clock_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="clock" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="blueos_lockscreen_arona"
++            android:title="@string/blueos_cat_arona_title"
++            android:summary="@string/blueos_cat_arona_summary"
++            settings:keywords="@string/blueos_cat_arona_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="arona" />
++            </intent>
++        </Preference>
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+diff --git a/res/xml/sound_settings.xml b/res/xml/sound_settings.xml
+index 378d70ac943..c58629d8f1b 100644
+--- a/res/xml/sound_settings.xml
++++ b/res/xml/sound_settings.xml
+@@ -252,6 +252,21 @@
+             android:order="-29"
+             settings:controller="com.android.settings.notification.BlueOSTouchSoundPreferenceController"/>
+ 
++        <!-- BlueOS: character volume & voice behavior -->
++        <Preference
++            android:key="blueos_character_sound"
++            android:title="@string/blueos_cat_sound_title"
++            android:summary="@string/blueos_cat_sound_summary"
++            android:order="-28"
++            settings:keywords="@string/blueos_cat_sound_keywords">
++            <intent
++                android:action="org.blueos.intent.action.SETTINGS"
++                android:targetPackage="com.android.wallpaper"
++                android:targetClass="com.android.customization.blueos.BlueOSSettingsActivity">
++                <extra android:name="blueos_page" android:value="character_sound" />
++            </intent>
++        </Preference>
++
+         <!-- Show vibrate icon in status bar -->
+         <SwitchPreferenceCompat
+             android:key="vibrate_icon"
+diff --git a/res/xml/system_dashboard_fragment.xml b/res/xml/system_dashboard_fragment.xml
+index 3dae93a4d86..f91948b8ff9 100644
+--- a/res/xml/system_dashboard_fragment.xml
++++ b/res/xml/system_dashboard_fragment.xml
+@@ -172,6 +172,27 @@
+             android:icon="@drawable/ic_device_diagnostics"
+             settings:controller="com.android.settings.system.DeviceDiagnosticsPreferenceController"/>
+ 
++        <Preference
++            android:key="blueos_system_assets"
++            android:title="@string/blueos_assets_title"
++            android:summary="@string/blueos_cat_assets_summary"
++            settings:keywords="@string/blueos_cat_assets_keywords">
++            <intent
++                android:targetPackage="com.android.settings"
++                android:targetClass="com.android.settings.blueos.BlueOSAssetsActivity" />
++        </Preference>
++
++        <!-- BlueOS 0.9: every BlueOS setting in one file -->
++        <Preference
++            android:key="blueos_backup"
++            android:title="@string/blueos_backup_title"
++            android:summary="@string/blueos_backup_summary"
++            android:icon="@drawable/ic_restore">
++            <intent
++                android:targetPackage="com.android.settings"
++                android:targetClass="com.android.settings.blueos.BlueOSBackupActivity"/>
++        </Preference>
++
+         <Preference
+             android:key="reset_dashboard"
+             android:title="@string/reset_dashboard_title"
+diff --git a/res/xml/top_level_settings.xml b/res/xml/top_level_settings.xml
+index 93f4c9fa963..9299a11bdc9 100644
+--- a/res/xml/top_level_settings.xml
++++ b/res/xml/top_level_settings.xml
+@@ -55,6 +55,15 @@
+         android:order="-120"
+         android:key="top_level_personalize_category"
+         android:layout="@layout/settingslib_expressive_untitled_preference_category">
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.blueos.BlueOSDashboardFragment"
++            android:icon="@drawable/ic_settings_blueos_filled"
++            android:key="top_level_blueos"
++            android:order="-70"
++            android:title="@string/blueos_hub_title"
++            android:summary="@string/blueos_hub_summary"
++            settings:highlightableMenuKey="@string/menu_key_blueos"/>
++
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.applications.AppDashboardFragment"
+             android:icon="@drawable/ic_apps_filled"
+diff --git a/res/xml/top_level_settings_expressive.xml b/res/xml/top_level_settings_expressive.xml
+index 818c59b66f2..03840b1aa5d 100644
+--- a/res/xml/top_level_settings_expressive.xml
++++ b/res/xml/top_level_settings_expressive.xml
+@@ -47,6 +47,15 @@
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+         android:order="-120"
+         android:key="top_level_personalize_category">
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.blueos.BlueOSDashboardFragment"
++            android:icon="@drawable/ic_homepage_blueos"
++            android:key="top_level_blueos"
++            android:order="-70"
++            android:title="@string/blueos_hub_title"
++            android:summary="@string/blueos_hub_summary"
++            settings:highlightableMenuKey="@string/menu_key_blueos"/>
++
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.applications.AppDashboardFragment"
+             android:icon="@drawable/ic_homepage_apps"
+diff --git a/res/xml/top_level_settings_expressive_desktop.xml b/res/xml/top_level_settings_expressive_desktop.xml
+index 16335e2de93..27b5b39ced0 100644
+--- a/res/xml/top_level_settings_expressive_desktop.xml
++++ b/res/xml/top_level_settings_expressive_desktop.xml
+@@ -65,6 +65,15 @@
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+         android:order="-120"
+         android:key="top_level_personalize_category">
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.blueos.BlueOSDashboardFragment"
++            android:icon="@drawable/ic_homepage_blueos"
++            android:key="top_level_blueos"
++            android:order="-70"
++            android:title="@string/blueos_hub_title"
++            android:summary="@string/blueos_hub_summary"
++            settings:highlightableMenuKey="@string/menu_key_blueos"/>
++
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.applications.AppDashboardFragment"
+             android:icon="@drawable/ic_homepage_apps"
+diff --git a/src/com/android/settings/Settings.java b/src/com/android/settings/Settings.java
+index 5562158557e..e2a525b506e 100644
+--- a/src/com/android/settings/Settings.java
++++ b/src/com/android/settings/Settings.java
+@@ -643,6 +643,7 @@ public class Settings extends SettingsActivity {
+         }
+     }
+     public static class SystemDashboardActivity extends SettingsActivity {}
++    public static class BlueOSDashboardActivity extends SettingsActivity {}
+     public static class ResetDashboardActivity extends CatalystSettingsActivity {
+         public ResetDashboardActivity() {
+             super(ResetDashboardScreen.KEY, ResetDashboardFragment.class);
+diff --git a/src/com/android/settings/blueos/BlueOSAssetsActivity.kt b/src/com/android/settings/blueos/BlueOSAssetsActivity.kt
+index abe3f06e211..d6ee323bcb2 100644
+--- a/src/com/android/settings/blueos/BlueOSAssetsActivity.kt
++++ b/src/com/android/settings/blueos/BlueOSAssetsActivity.kt
+@@ -11,8 +11,16 @@ package com.android.settings.blueos
+ 
+ import android.app.Activity
+ import android.app.AlertDialog
++import android.app.Dialog
+ import android.content.ContentValues
+ import android.content.Intent
++import android.content.res.ColorStateList
++import android.content.res.Configuration
++import android.graphics.Color
++import android.graphics.Typeface
++import android.graphics.drawable.ColorDrawable
++import android.graphics.drawable.GradientDrawable
++import android.graphics.drawable.RippleDrawable
+ import android.net.Uri
+ import android.os.Bundle
+ import android.os.Environment
+@@ -26,9 +34,11 @@ import android.system.Os
+ import android.text.format.Formatter
+ import android.util.Log
+ import android.util.TypedValue
++import android.view.Gravity
+ import android.view.View
+ import android.view.ViewGroup
+-import android.widget.Button
++import android.view.Window
++import android.widget.CheckBox
+ import android.widget.LinearLayout
+ import android.widget.ProgressBar
+ import android.widget.ScrollView
+@@ -81,6 +91,7 @@ class BlueOSAssetsActivity : Activity() {
+         val verified = HashSet<Target>()
+         var chibiOk = 0
+         var chibiSkipped = 0
++        var bootFinaleSkipped = 0
+     }
+ 
+     /** Something already on the phone, for «Удалить → Выбрать». */
+@@ -89,95 +100,331 @@ class BlueOSAssetsActivity : Activity() {
+     }
+ 
+     private val main = Handler(Looper.getMainLooper())
+-    private lateinit var status: TextView
+-    private lateinit var report: TextView
++    private lateinit var statusCard: LinearLayout
++    private lateinit var statusTitle: TextView
++    private lateinit var statusSub: TextView
+     private lateinit var progress: ProgressBar
+-    private lateinit var pickers: List<Button>
+-    private lateinit var apply: Button
+-    private lateinit var delete: Button
+-    private lateinit var again: Button
++    private lateinit var reportCard: LinearLayout
++    private lateinit var report: TextView
++    private lateinit var againRow: LinearLayout
++    private lateinit var againTitle: TextView
++    private lateinit var folderRow: LinearLayout
++    private lateinit var zipRow: LinearLayout
++    private lateinit var addRows: List<View>
++    private lateinit var applyBtn: TextView
++    private lateinit var manageHeader: TextView
++    private lateinit var deletePickRow: LinearLayout
++    private lateinit var deleteAllRow: LinearLayout
+     private var busy = false
+ 
++    // Material Design 3 Expressive dynamic Monet color tokens
++    private val isDark get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
++    private fun sys(light: Int, dark: Int) = getColor(if (isDark) dark else light)
++    private val cPage get() = sys(android.R.color.system_surface_container_light, android.R.color.system_surface_container_dark)
++    private val cCard get() = sys(android.R.color.system_surface_bright_light, android.R.color.system_surface_bright_dark)
++    private val cDialog get() = sys(android.R.color.system_surface_container_high_light, android.R.color.system_surface_container_high_dark)
++    private val cItemOff get() = sys(android.R.color.system_surface_container_low_light, android.R.color.system_surface_container_low_dark)
++    private val cOn get() = sys(android.R.color.system_on_surface_light, android.R.color.system_on_surface_dark)
++    private val cOnVar get() = sys(android.R.color.system_on_surface_variant_light, android.R.color.system_on_surface_variant_dark)
++    private val cOutline get() = sys(android.R.color.system_outline_variant_light, android.R.color.system_outline_variant_dark)
++    private val cPrimary get() = sys(android.R.color.system_primary_light, android.R.color.system_primary_dark)
++    private val cOnPrimary get() = sys(android.R.color.system_on_primary_light, android.R.color.system_on_primary_dark)
++    private val cPrimaryCont get() = sys(android.R.color.system_primary_container_light, android.R.color.system_primary_container_dark)
++    private val cOnPrimaryCont get() = sys(android.R.color.system_on_primary_container_light, android.R.color.system_on_primary_container_dark)
++    private val cSecondaryCont get() = sys(android.R.color.system_secondary_container_light, android.R.color.system_secondary_container_dark)
++    private val cOnSecondaryCont get() = sys(android.R.color.system_on_secondary_container_light, android.R.color.system_on_secondary_container_dark)
++    private val cError get() = if (isDark) 0xFFFFB4AB.toInt() else 0xFFBA1A1A.toInt()
++    private val cErrorCont get() = if (isDark) 0xFF93000A.toInt() else 0xFFFFDAD6.toInt()
++    private val cOnErrorCont get() = if (isDark) 0xFFFFDAD6.toInt() else 0xFF410002.toInt()
++    private val cRipple get() = (cOn and 0x00FFFFFF) or 0x1F000000
++
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         setTitle(R.string.blueos_assets_title)
+-        val pad = dp(24)
+         val col = LinearLayout(this).apply {
+             orientation = LinearLayout.VERTICAL
+-            setPadding(pad, dp(16), pad, pad)
++            setPadding(dp(14), dp(8), dp(14), dp(32))
++        }
++
++        // 1. Hero info card with Telegram channel CTA
++        val introCard = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            background = cardShape(24f)
++            setPadding(dp(20), dp(18), dp(20), dp(18))
++            addView(TextView(this@BlueOSAssetsActivity).apply {
++                setText(R.string.blueos_assets_intro_title)
++                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
++                typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++                setTextColor(cOn)
++            })
++            addView(TextView(this@BlueOSAssetsActivity).apply {
++                setText(R.string.blueos_assets_intro)
++                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++                setTextColor(cOnVar)
++                setLineSpacing(0f, 1.25f)
++                setPadding(0, dp(8), 0, dp(14))
++            })
++            val tgBtn = pillButton(getString(R.string.blueos_assets_tg_btn), cPrimaryCont, cOnPrimaryCont) {
++                runCatching {
++                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TG_CHANNEL_URL)))
++                }
++            }
++            addView(tgBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
++        }
++        col.addView(introCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
++
++        // 2. Live status & progress card
++        statusTitle = TextView(this).apply {
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
++            typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++            setTextColor(cOn)
++        }
++        statusSub = TextView(this).apply {
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++            setTextColor(cOnVar)
++            setLineSpacing(0f, 1.2f)
++            setPadding(0, dp(4), 0, 0)
++        }
++        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
++            isIndeterminate = true
++            indeterminateTintList = ColorStateList.valueOf(cPrimary)
++            visibility = View.GONE
++        }
++        statusCard = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            background = cardShape(24f)
++            setPadding(dp(20), dp(16), dp(20), dp(16))
++            addView(statusTitle)
++            addView(statusSub)
++            addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++                topMargin = dp(10)
++            })
++        }
++        col.addView(statusCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++            topMargin = dp(12)
++        })
++
++        // Report card (visible after import / delete)
++        report = TextView(this).apply {
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++            setTextColor(cOn)
++            setLineSpacing(0f, 1.25f)
++        }
++        reportCard = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            background = cardShape(24f, cSecondaryCont)
++            setPadding(dp(20), dp(16), dp(20), dp(16))
++            visibility = View.GONE
++            addView(report)
+         }
+-        col.addView(text(getString(R.string.blueos_assets_intro)))
+-        // the last folder / archive, remembered: more characters, lobbies, chibis from it without picking it again
+-        again = button(R.string.blueos_assets_folder) {
+-            val (uri, tree) = remembered() ?: return@button
++        col.addView(reportCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++            topMargin = dp(12)
++        })
++
++        // Primary expressive reboot pill (shown when changes need reboot)
++        applyBtn = pillButton(getString(R.string.blueos_assets_apply), cPrimary, cOnPrimary) { restart() }.apply {
++            visibility = View.GONE
++            gravity = Gravity.CENTER
++            setPadding(dp(24), dp(14), dp(24), dp(14))
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
++        }
++        col.addView(applyBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++            topMargin = dp(12)
++        })
++
++        // 3. Section: Add files (M3 Expressive grouped rows)
++        col.addView(sectionHeader(R.string.blueos_assets_h_add))
++        val (aRow, aTitle) = expressiveRow(getString(R.string.blueos_assets_folder), getString(R.string.blueos_assets_again_d), accentTitle = true) {
++            val (uri, tree) = remembered() ?: return@expressiveRow
+             scanFrom(uri, tree, again = true)
+         }
+-        col.addView(again)
+-        pickers = listOf(
+-            button(R.string.blueos_assets_folder) {
+-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_TREE)
+-            },
+-            button(R.string.blueos_assets_zip) {
+-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
+-                    .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip"), REQ_ZIP)
+-            },
+-        )
+-        pickers.forEach { col.addView(it) }
+-        progress = ProgressBar(this).apply { isIndeterminate = true; visibility = View.GONE }
+-        col.addView(progress)
+-        status = text("").also { col.addView(it) }
+-        report = text("").also { col.addView(it) }
+-        apply = button(R.string.blueos_assets_apply) { restart() }.apply { visibility = View.GONE }
+-        col.addView(apply)
+-        delete = button(R.string.blueos_assets_delete) { deleteAsk() }
+-        col.addView(delete)
+-        setContentView(BlueOSPage.frame(this, getString(R.string.blueos_assets_title), col))
++        againRow = aRow
++        againTitle = aTitle
++        folderRow = expressiveRow(getString(R.string.blueos_assets_folder), getString(R.string.blueos_assets_folder_d)) {
++            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_TREE)
++        }.first
++        zipRow = expressiveRow(getString(R.string.blueos_assets_zip), getString(R.string.blueos_assets_zip_d)) {
++            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
++                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip"), REQ_ZIP)
++        }.first
++        addRows = listOf(againRow, folderRow, zipRow)
++        addRows.forEach { col.addView(it, rowLp()) }
++
++        // 4. Section: Manage (shown when files exist)
++        manageHeader = sectionHeader(R.string.blueos_assets_h_manage)
++        col.addView(manageHeader)
++        deletePickRow = expressiveRow(getString(R.string.blueos_assets_del_pick), getString(R.string.blueos_assets_del_pick_d)) {
++            deletePick()
++        }.first
++        deleteAllRow = expressiveRow(getString(R.string.blueos_assets_del_all), getString(R.string.blueos_assets_del_all_d), danger = true) {
++            confirmDeleteAll()
++        }.first
++        col.addView(deletePickRow, rowLp())
++        col.addView(deleteAllRow, rowLp())
++
++        val frame = BlueOSPage.frame(this, getString(R.string.blueos_assets_title), col)
++        frame.setBackgroundColor(cPage)
++        setContentView(frame)
+         showAdded()
+         showAgain()
+     }
+ 
+-    // ------------------------------------------------------------------ ui
++    // ------------------------------------------------------------------ M3 Expressive UI helpers
+ 
+     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
++    private fun dpf(v: Float) = v * resources.displayMetrics.density
+ 
+-    private fun text(s: String) = TextView(this).apply {
+-        text = s
+-        // the theme's main text colour (the default is the dim secondary one)
+-        val tv = TypedValue()
+-        if (context.theme.resolveAttribute(android.R.attr.textColorPrimary, tv, true)) {
+-            setTextColor(if (tv.resourceId != 0) context.getColorStateList(tv.resourceId) else
+-                android.content.res.ColorStateList.valueOf(tv.data))
++    private fun cardShape(radiusDp: Float, fill: Int = cCard): GradientDrawable = GradientDrawable().apply {
++        cornerRadius = dpf(radiusDp)
++        setColor(fill)
++    }
++
++    private fun groupRowBg(first: Boolean, last: Boolean, fill: Int = cCard): RippleDrawable {
++        val big = dpf(24f)
++        val small = dpf(4f)
++        val t = if (first) big else small
++        val b = if (last) big else small
++        val shape = GradientDrawable().apply {
++            cornerRadii = floatArrayOf(t, t, t, t, b, b, b, b)
++            setColor(fill)
+         }
+-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+-        setLineSpacing(0f, 1.15f)
+-        setPadding(0, dp(8), 0, dp(8))
++        return RippleDrawable(ColorStateList.valueOf(cRipple), shape, null)
+     }
+ 
+-    private fun button(title: Int, onClick: () -> Unit) = Button(this).apply {
+-        setText(title)
+-        isAllCaps = false
++    private fun pillButton(label: String, bg: Int, fg: Int, onClick: () -> Unit): TextView = TextView(this).apply {
++        text = label
++        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++        typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++        setTextColor(fg)
++        gravity = Gravity.CENTER
++        setPadding(dp(18), dp(10), dp(18), dp(10))
++        val shape = GradientDrawable().apply {
++            cornerRadius = dpf(24f)
++            setColor(bg)
++        }
++        background = RippleDrawable(ColorStateList.valueOf(cRipple), shape, null)
++        isClickable = true
++        isFocusable = true
+         setOnClickListener { if (!busy) onClick() }
+-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+-            ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
++    }
++
++    private fun sectionHeader(resId: Int): TextView = TextView(this).apply {
++        setText(resId)
++        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++        typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++        setTextColor(cPrimary)
++        setPadding(dp(16), dp(22), dp(16), dp(10))
++    }
++
++    private fun rowLp() = LinearLayout.LayoutParams(
++        ViewGroup.LayoutParams.MATCH_PARENT,
++        ViewGroup.LayoutParams.WRAP_CONTENT,
++    ).apply { topMargin = dp(2) }
++
++    private fun expressiveRow(
++        titleText: String,
++        descText: String,
++        accentTitle: Boolean = false,
++        danger: Boolean = false,
++        onClick: () -> Unit,
++    ): Pair<LinearLayout, TextView> {
++        val titleView = TextView(this).apply {
++            text = titleText
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
++            typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++            setTextColor(when {
++                danger -> cError
++                accentTitle -> cPrimary
++                else -> cOn
++            })
++        }
++        val descView = TextView(this).apply {
++            text = descText
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
++            setTextColor(cOnVar)
++            setLineSpacing(0f, 1.15f)
++            setPadding(0, dp(3), 0, 0)
++        }
++        val row = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            gravity = Gravity.CENTER_VERTICAL
++            setPadding(dp(20), dp(16), dp(20), dp(16))
++            minimumHeight = dp(68)
++            isClickable = true
++            isFocusable = true
++            addView(titleView)
++            addView(descView)
++            setOnClickListener { if (!busy) onClick() }
++        }
++        return row to titleView
++    }
++
++    private fun styleGroup(rows: List<View>) {
++        val visible = rows.filter { it.visibility == View.VISIBLE }
++        visible.forEachIndexed { idx, v ->
++            v.background = groupRowBg(idx == 0, idx == visible.size - 1)
++            (v.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
++                lp.topMargin = if (idx == 0) 0 else dp(2)
++                v.layoutParams = lp
++            }
++        }
+     }
+ 
+     private fun addedCount() = File(ADDED).walkTopDown().count { it.isFile }
+ 
++    private fun installedSummaryLine(): String {
++        val parts = mutableListOf<String>()
++        if (File("$ADDED/spine/arona").isDirectory) parts += getString(R.string.blueos_assets_g_arona)
++        if (File("$ADDED/spine/plana").isDirectory) parts += getString(R.string.blueos_assets_g_plana)
++        val finales = listOf(
++            "arona" to R.string.blueos_assets_g_arona,
++            "plana" to R.string.blueos_assets_g_plana,
++        ).filter { (w, _) -> File("$ADDED/$BOOT_FINALE/$w.zip").let { it.isFile && it.length() > 0L } }
++            .map { (_, r) -> getString(r) }
++        if (finales.isNotEmpty()) parts += "${getString(R.string.blueos_assets_k_boot_finale)} (${finales.joinToString(", ")})"
++        val chibis = File("$ADDED/$CHIBI").listFiles { f -> f.isFile && f.name.endsWith(".glb", true) }?.size ?: 0
++        if (chibis > 0) parts += getString(R.string.blueos_assets_chibi, chibis)
++        val lobbies = File("$ADDED/$LOBBY").listFiles { f -> f.isDirectory && File(f, "${f.name}.skel").isFile }?.size ?: 0
++        if (lobbies > 0) parts += getString(R.string.blueos_assets_lobby, lobbies)
++        val walls = File("$ADDED/$WALLPAPERS").listFiles { f -> f.isFile }?.size ?: 0
++        if (walls > 0) parts += "${getString(R.string.blueos_assets_k_wallpapers)}: $walls"
++        return parts.joinToString(" · ")
++    }
++
+     private fun showAdded() {
+         val n = addedCount()
+-        delete.visibility = if (n > 0) View.VISIBLE else View.GONE
+-        if (!busy && report.text.isEmpty()) {
+-            status.text = if (n > 0) getString(R.string.blueos_assets_added_now, n) else ""
++        val hasAny = n > 0
++        manageHeader.visibility = if (hasAny) View.VISIBLE else View.GONE
++        deletePickRow.visibility = if (hasAny) View.VISIBLE else View.GONE
++        deleteAllRow.visibility = if (hasAny) View.VISIBLE else View.GONE
++        styleGroup(listOf(deletePickRow, deleteAllRow))
++        if (!busy) {
++            if (hasAny) {
++                statusTitle.text = getString(R.string.blueos_assets_status_installed)
++                val summary = installedSummaryLine()
++                val countText = getString(R.string.blueos_assets_added_now, n)
++                statusSub.text = if (summary.isNotEmpty()) "$summary\n$countText" else countText
++                statusSub.visibility = View.VISIBLE
++            } else {
++                statusTitle.text = getString(R.string.blueos_assets_status_empty)
++                statusSub.text = ""
++                statusSub.visibility = View.GONE
++            }
+         }
+     }
+ 
+     private fun setBusy(b: Boolean, msg: Int? = null) = main.post {
+         busy = b
+         progress.visibility = if (b) View.VISIBLE else View.GONE
+-        pickers.forEach { it.isEnabled = !b }
+-        delete.isEnabled = !b
+-        again.isEnabled = !b
+-        if (msg != null) status.setText(msg)
++        val alpha = if (b) 0.45f else 1f
++        for (v in addRows + listOf(deletePickRow, deleteAllRow, applyBtn)) {
++            v.isEnabled = !b
++            v.alpha = alpha
++        }
++        if (msg != null) {
++            statusTitle.setText(msg)
++            statusSub.visibility = View.GONE
++        }
+     }
+ 
+     // ------------------------------------------------------------------ picking
+@@ -232,15 +479,20 @@ class BlueOSAssetsActivity : Activity() {
+ 
+     private fun showAgain() {
+         val name = prefs.getString(PREF_NAME, "") ?: ""
+-        if (remembered() == null) { again.visibility = View.GONE; return }
+-        again.text = getString(R.string.blueos_assets_again, name)
+-        again.visibility = View.VISIBLE
++        if (remembered() == null) {
++            againRow.visibility = View.GONE
++        } else {
++            againTitle.text = getString(R.string.blueos_assets_again, name)
++            againRow.visibility = View.VISIBLE
++        }
++        styleGroup(addRows)
+     }
+ 
+     /** Looks through [uri] and shows «Что добавить». [again]: the remembered one — gone or unreadable = forgotten. */
+     private fun scanFrom(uri: Uri, tree: Boolean, again: Boolean) {
+         report.text = ""
+-        apply.visibility = if (changed) View.VISIBLE else View.GONE
++        reportCard.visibility = View.GONE
++        applyBtn.visibility = if (changed) View.VISIBLE else View.GONE
+         setBusy(true, R.string.blueos_assets_searching)
+         Thread({
+             val scan = try {
+@@ -255,57 +507,211 @@ class BlueOSAssetsActivity : Activity() {
+             }
+             main.post {
+                 if (scan.packs.isEmpty()) done(getString(R.string.blueos_assets_none))
+-                else { setBusy(false); status.text = ""; choose(scan) }
++                else { setBusy(false); showAdded(); choose(scan) }
+             }
+         }, "BlueOSAssets").start()
+     }
+ 
+     private fun done(text: String) {
+         setBusy(false)
+-        status.text = ""
+         report.text = text
+-        apply.visibility = if (changed) View.VISIBLE else View.GONE
++        reportCard.visibility = if (text.isNotEmpty()) View.VISIBLE else View.GONE
++        applyBtn.visibility = if (changed) View.VISIBLE else View.GONE
+         showAdded()
+     }
+ 
+     private var changed = false
+ 
++    private fun createExpressiveDialog(content: View): Dialog = Dialog(this).apply {
++        requestWindowFeature(Window.FEATURE_NO_TITLE)
++        setContentView(content)
++        window?.apply {
++            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
++            val w = (resources.displayMetrics.widthPixels * 0.92f).toInt()
++            setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT)
++        }
++    }
++
+     /**
+-     * «Что добавить»: everything found, one row each with its size; only the picked ones are copied, each with what
+-     * belongs to it. Pre-checked: what isn't on the phone yet — all of it in a small pack, only the characters and
+-     * sounds in a big collection (hundreds of lobbies would be gigabytes).
++     * M3 Expressive «Что добавить» dialog: live selection counter, «Выбрать всё / Снять всё» tonal chip,
++     * selectable rounded item cards, «Добавить всё» one-tap pill, and «Добавить (N)» primary pill.
+      */
+     private fun choose(sc: Scan) {
+         val packs = sc.packs
+         val small = packs.size <= 12
+         val checked = BooleanArray(packs.size) { !packs[it].have && (small || packs[it].order <= 1) }
+-        val labels = packs.map { p ->
+-            buildString {
+-                append(p.title)
+-                if (p.size > 0) append(" · ").append(Formatter.formatShortFileSize(this@BlueOSAssetsActivity, p.size))
+-                if (p.have) append(" · ").append(getString(R.string.blueos_assets_have))
++
++        val root = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            background = cardShape(28f, cDialog)
++            setPadding(dp(20), dp(22), dp(20), dp(18))
++        }
++        root.addView(TextView(this).apply {
++            setText(R.string.blueos_assets_pick_title)
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
++            typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++            setTextColor(cOn)
++        })
++
++        val summary = TextView(this).apply {
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
++            setTextColor(cOnVar)
++        }
++        val toggleAll = TextView(this).apply {
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
++            typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++            setTextColor(cOnSecondaryCont)
++            setPadding(dp(14), dp(7), dp(14), dp(7))
++            background = RippleDrawable(ColorStateList.valueOf(cRipple), cardShape(18f, cSecondaryCont), null)
++            isClickable = true
++            isFocusable = true
++        }
++        val bar = LinearLayout(this).apply {
++            orientation = LinearLayout.HORIZONTAL
++            gravity = Gravity.CENTER_VERTICAL
++            setPadding(0, dp(10), 0, dp(10))
++            addView(summary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
++            addView(toggleAll)
++        }
++        root.addView(bar)
++
++        val itemBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
++        val itemScroll = ScrollView(this).apply { addView(itemBox) }
++        val maxListH = (resources.displayMetrics.heightPixels * 0.46f).toInt()
++        root.addView(itemScroll, LinearLayout.LayoutParams(
++            ViewGroup.LayoutParams.MATCH_PARENT,
++            if (packs.size <= 5) ViewGroup.LayoutParams.WRAP_CONTENT else maxListH,
++        ))
++
++        lateinit var addBtn: TextView
++        val rowViews = mutableListOf<Pair<LinearLayout, CheckBox>>()
++
++        fun styleRow(idx: Int) {
++            val (row, cb) = rowViews[idx]
++            val on = checked[idx]
++            cb.isChecked = on
++            row.background = RippleDrawable(
++                ColorStateList.valueOf(cRipple),
++                cardShape(16f, if (on) cSecondaryCont else cItemOff),
++                null,
++            )
++        }
++
++        fun syncUi() {
++            val pickedCount = checked.count { it }
++            val pickedBytes = packs.indices.filter { checked[it] }.sumOf { packs[it].size }
++            summary.text = buildString {
++                append(getString(R.string.blueos_assets_pick_summary, pickedCount, packs.size))
++                if (pickedBytes > 0) append(" · ").append(Formatter.formatShortFileSize(this@BlueOSAssetsActivity, pickedBytes))
++            }
++            toggleAll.setText(if (checked.all { it }) R.string.blueos_assets_pick_none else R.string.blueos_assets_pick_all)
++            addBtn.isEnabled = pickedCount > 0
++            addBtn.alpha = if (pickedCount > 0) 1f else 0.4f
++            addBtn.text = if (pickedCount > 0) getString(R.string.blueos_assets_pick_add_count, pickedCount)
++            else getString(R.string.blueos_assets_pick_add)
++        }
++
++        packs.forEachIndexed { idx, p ->
++            val cb = CheckBox(this).apply {
++                isClickable = false
++                isFocusable = false
++                buttonTintList = ColorStateList.valueOf(cPrimary)
++            }
++            val meta = buildString {
++                if (p.size > 0) append(Formatter.formatShortFileSize(this@BlueOSAssetsActivity, p.size))
++                if (p.have) {
++                    if (isNotEmpty()) append(" · ")
++                    append(getString(R.string.blueos_assets_have))
++                }
++            }
++            val texts = LinearLayout(this).apply {
++                orientation = LinearLayout.VERTICAL
++                addView(TextView(this@BlueOSAssetsActivity).apply {
++                    text = p.title
++                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
++                    typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++                    setTextColor(cOn)
++                })
++                if (meta.isNotEmpty()) {
++                    addView(TextView(this@BlueOSAssetsActivity).apply {
++                        text = meta
++                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
++                        setTextColor(cOnVar)
++                        setPadding(0, dp(2), 0, 0)
++                    })
++                }
++            }
++            val row = LinearLayout(this).apply {
++                orientation = LinearLayout.HORIZONTAL
++                gravity = Gravity.CENTER_VERTICAL
++                setPadding(dp(12), dp(11), dp(14), dp(11))
++                isClickable = true
++                isFocusable = true
++                addView(cb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++                    marginEnd = dp(8)
++                })
++                addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
++                setOnClickListener {
++                    checked[idx] = !checked[idx]
++                    styleRow(idx)
++                    syncUi()
++                }
+             }
+-        }.toTypedArray()
+-        var dialog: AlertDialog? = null
+-        fun allLabel() = dialog?.getButton(AlertDialog.BUTTON_NEUTRAL)?.setText(
+-            if (checked.all { it }) R.string.blueos_assets_pick_none else R.string.blueos_assets_pick_all)
+-        val d = AlertDialog.Builder(this)
+-            .setTitle(R.string.blueos_assets_pick_title)
+-            .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on; allLabel() }
+-            .setPositiveButton(R.string.blueos_assets_pick_add) { _, _ ->
+-                val picked = packs.filterIndexed { i, _ -> checked[i] }
+-                if (picked.isNotEmpty()) startCopy(sc, picked)
++            rowViews += row to cb
++            itemBox.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++                if (idx > 0) topMargin = dp(6)
++            })
++        }
++
++        val dialog = createExpressiveDialog(root)
++
++        val addAllBtn = pillButton(getString(R.string.blueos_assets_pick_add_all), cPrimaryCont, cOnPrimaryCont) {
++            dialog.dismiss()
++            val toAdd = packs.filter { !it.have }.ifEmpty { packs }
++            startCopy(sc, toAdd)
++        }
++        addBtn = pillButton(getString(R.string.blueos_assets_pick_add), cPrimary, cOnPrimary) {
++            val picked = packs.filterIndexed { i, _ -> checked[i] }
++            if (picked.isNotEmpty()) {
++                dialog.dismiss()
++                startCopy(sc, picked)
+             }
+-            .setNegativeButton(android.R.string.cancel, null)
+-            .setNeutralButton(R.string.blueos_assets_pick_all, null)
+-            .show()
+-        dialog = d
+-        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {              // doesn't close the list
++        }
++        val cancelBtn = TextView(this).apply {
++            setText(android.R.string.cancel)
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++            typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++            setTextColor(cOnVar)
++            gravity = Gravity.CENTER
++            setPadding(dp(14), dp(10), dp(14), dp(10))
++            background = RippleDrawable(ColorStateList.valueOf(cRipple), cardShape(20f, Color.TRANSPARENT), null)
++            setOnClickListener { dialog.dismiss() }
++        }
++
++        val actionsPrimary = LinearLayout(this).apply {
++            orientation = LinearLayout.HORIZONTAL
++            gravity = Gravity.END or Gravity.CENTER_VERTICAL
++            setPadding(0, dp(14), 0, 0)
++            addView(addAllBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
++            addView(addBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
++        }
++        root.addView(actionsPrimary)
++        root.addView(cancelBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++            topMargin = dp(6)
++        })
++
++        toggleAll.setOnClickListener {
+             val all = !checked.all { it }
+-            for (i in checked.indices) { checked[i] = all; d.listView.setItemChecked(i, all) }
+-            allLabel()
++            for (i in checked.indices) {
++                checked[i] = all
++                styleRow(i)
++            }
++            syncUi()
+         }
+-        allLabel()
++
++        for (i in checked.indices) styleRow(i)
++        syncUi()
++        dialog.show()
+     }
+ 
+     private fun startCopy(sc: Scan, picked: List<Pack>) {
+@@ -357,10 +763,15 @@ class BlueOSAssetsActivity : Activity() {
+ 
+     private fun scanZip(zip: Uri): Scan {
+         val sources = mutableListOf<Source>()
++        var hasDesc = false
++        var hasFrame = false
+         ZipInputStream(contentResolver.openInputStream(zip)!!).use { z ->
+             while (true) {
+                 val e = z.nextEntry ?: break
+                 if (e.isDirectory) continue
++                val lower = e.name.lowercase()
++                if (lower == "desc.txt") hasDesc = true
++                if (lower.endsWith(".png") || lower.endsWith(".jpg")) hasFrame = true
+                 val path = e.name.substringBeforeLast('/', "").lowercase()
+                 val s = Source(e.name.substringAfterLast('/'), path, e.size, e.name)
+                 if (isLobbySkel(s.name)) z.readBytes().let { b -> readRefs(s, b); s.size = b.size.toLong() }   // read anyway
+@@ -372,6 +783,21 @@ class BlueOSAssetsActivity : Activity() {
+                 sources += s
+             }
+         }
++        if (hasDesc && hasFrame) {
++            val zipName = queryDisplayName(zip) ?: zip.lastPathSegment?.substringAfterLast('/') ?: ""
++            val who = bootFinaleOwner(zipName, "")
++            if (who != null) {
++                val zipSize = queryDisplaySize(zip)
++                val s = Source(zipName, "", zipSize, "__direct_zip__")
++                val sc = Scan(targets(), { wanted ->
++                    for ((_, sink) in wanted) {
++                        contentResolver.openInputStream(zip)!!.use { sink(it) }
++                    }
++                }, File(cacheDir, "workpage"))
++                addBootFinalePack(sc, who, s)
++                return sc
++            }
++        }
+         return scan(sources) { wanted ->
+             val byKey = wanted.groupBy({ it.first.key }, { it.second })
+             ZipInputStream(contentResolver.openInputStream(zip)!!).use { z ->
+@@ -568,10 +994,74 @@ class BlueOSAssetsActivity : Activity() {
+             for (s in walls) p.add(s) { input -> write(input, File("$ADDED/$WALLPAPERS/${chibiName(s.name)}")) }
+             sc.packs += p
+         }
++        // 1.0: Boot finale animations (arona.zip / plana.zip -> /data/misc/blueos/boot-finale/)
++        for (who in listOf("arona", "plana")) {
++            val candidates = sources.filter { it.name.lowercase().endsWith(".zip") && bootFinaleOwner(it.name, it.path) == who }
++            val best = candidates.firstOrNull { isBootFinaleHint(it.path) || isBootFinaleHint(it.name) }
++                ?: candidates.firstOrNull { it.name.equals("$who.zip", ignoreCase = true) }
++            if (best != null) addBootFinalePack(sc, who, best)
++        }
+         sc.packs.sortWith(compareBy({ it.order }, { it.title.lowercase() }))
+         return sc
+     }
+ 
++    private fun queryDisplayName(uri: Uri): String? = try {
++        contentResolver.query(uri, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)
++            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
++    } catch (_: Exception) { null }
++
++    private fun queryDisplaySize(uri: Uri): Long = try {
++        contentResolver.query(uri, arrayOf(Document.COLUMN_SIZE), null, null, null)
++            ?.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L } ?: 0L
++    } catch (_: Exception) { 0L }
++
++    private fun isBootFinaleHint(s: String): Boolean {
++        val l = s.lowercase()
++        return BOOT_FINALE_HINTS.any { it in l }
++    }
++
++    private fun bootFinaleOwner(name: String, path: String): String? {
++        val n = name.lowercase()
++        if (!n.endsWith(".zip")) return null
++        val inFinaleDir = isBootFinaleHint(path) || isBootFinaleHint(n)
++        for ((who, aliases) in OWNERS) {
++            if (n == "$who.zip" || (inFinaleDir && aliases.any { it in n })) return who
++        }
++        return null
++    }
++
++    private fun addBootFinalePack(sc: Scan, who: String, s: Source) {
++        val label = getString(if (who == "plana") R.string.blueos_assets_g_plana else R.string.blueos_assets_g_arona)
++        val target = File("$ADDED/$BOOT_FINALE/$who.zip")
++        val p = Pack("${getString(R.string.blueos_assets_k_boot_finale)} · $label", target.isFile && target.length() > 0L, 1)
++        p.add(s) { input ->
++            write(input, target)
++            if (!isBootFinaleZip(target)) {
++                target.delete()
++                sc.bootFinaleSkipped++
++            }
++        }
++        sc.packs += p
++    }
++
++    private fun isBootFinaleZip(f: File): Boolean = try {
++        var hasDesc = false
++        var hasFrame = false
++        ZipInputStream(f.inputStream().buffered()).use { z ->
++            while (true) {
++                val e = z.nextEntry ?: break
++                val n = e.name.lowercase()
++                if (n == "desc.txt") hasDesc = true
++                if (!e.isDirectory && (n.endsWith(".png") || n.endsWith(".jpg"))) hasFrame = true
++                if (hasDesc && hasFrame) break
++            }
++        }
++        hasDesc && hasFrame
++    } catch (e: Exception) {
++        Log.w(TAG, "not a boot finale zip: ${f.name}", e)
++        false
++    }
++
+     /** Copies the picked packs. Returns the report. */
+     private fun copyPicked(sc: Scan, picked: List<Pack>): String {
+         val sceneDir = sc.sceneDir.apply { deleteRecursively(); mkdirs() }
+@@ -596,7 +1086,7 @@ class BlueOSAssetsActivity : Activity() {
+             }
+         }
+         sceneDir.deleteRecursively()
+-        return report(sc.targets, picked.flatMap { it.targets }.toSet(), sc.verified, deskCut, sc.chibiOk, sc.chibiSkipped)
++        return report(sc.targets, picked.flatMap { it.targets }.toSet(), sc.verified, deskCut, sc.chibiOk, sc.chibiSkipped, sc.bootFinaleSkipped)
+     }
+ 
+     /**
+@@ -745,7 +1235,7 @@ class BlueOSAssetsActivity : Activity() {
+     }
+ 
+     private fun report(targets: List<Target>, found: Set<Target>, verified: Set<Target>, deskCut: Boolean,
+-                       chibiOk: Int, chibiSkipped: Int): String {
++                       chibiOk: Int, chibiSkipped: Int, bootFinaleSkipped: Int): String {
+         val lines = mutableListOf<String>()
+         // only what was picked: Arona's lines when Arona was, not «Плана: 0 of 12» when only a lobby was
+         val owners = found.map { it.group.substringBeforeLast('/') }.toSet() + if (deskCut) setOf("media/arona") else emptySet()
+@@ -773,6 +1263,15 @@ class BlueOSAssetsActivity : Activity() {
+         if (lobbyVoicedNow > 0) lines += "✓ ${getString(R.string.blueos_assets_lobby_voice, lobbyVoicedNow)}"
+         val wallsNow = File("$ADDED/$WALLPAPERS").listFiles { f -> f.isFile }?.size ?: 0
+         if (wallsNow > 0) lines += "✓ ${getString(R.string.blueos_assets_wallpapers, wallsNow)}"
++        val finalesNow = listOf(
++            "arona" to R.string.blueos_assets_g_arona,
++            "plana" to R.string.blueos_assets_g_plana,
++        ).filter { (who, _) -> File("$ADDED/$BOOT_FINALE/$who.zip").let { it.isFile && it.length() > 0L } }
++            .map { (_, res) -> getString(res) }
++        if (finalesNow.isNotEmpty()) {
++            lines += "✓ ${getString(R.string.blueos_assets_boot_finale, finalesNow.joinToString(", "))}"
++        }
++        if (bootFinaleSkipped > 0) lines += getString(R.string.blueos_assets_boot_finale_bad)
+         val odd = found.size - verified.size
+         if (odd > 0) lines += "\n" + getString(R.string.blueos_assets_odd, odd)
+         lines += "\n" + getString(R.string.blueos_assets_done)
+@@ -790,17 +1289,49 @@ class BlueOSAssetsActivity : Activity() {
+         getSystemService(PowerManager::class.java).reboot(null)
+     }
+ 
+-    /** «Удалить всё» or «Выбрать» (the same items as when adding, each with its voice). */
+-    private fun deleteAsk() {
+-        AlertDialog.Builder(this)
+-            .setTitle(R.string.blueos_assets_del_title)
+-            .setMessage(getString(R.string.blueos_assets_del_msg, addedCount()))
+-            .setPositiveButton(R.string.blueos_assets_del_pick) { _, _ -> deletePick() }
+-            .setNeutralButton(R.string.blueos_assets_del_all) { _, _ ->
+-                deleteFiles(File(ADDED).listFiles().orEmpty().toList(), getString(R.string.blueos_assets_deleted))
+-            }
+-            .setNegativeButton(android.R.string.cancel, null)
+-            .show()
++    private fun confirmDeleteAll() {
++        val root = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            background = cardShape(28f, cDialog)
++            setPadding(dp(22), dp(22), dp(22), dp(18))
++            addView(TextView(this@BlueOSAssetsActivity).apply {
++                setText(R.string.blueos_assets_del_title)
++                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
++                typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++                setTextColor(cOn)
++            })
++            addView(TextView(this@BlueOSAssetsActivity).apply {
++                text = getString(R.string.blueos_assets_del_msg, addedCount())
++                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++                setTextColor(cOnVar)
++                setLineSpacing(0f, 1.25f)
++                setPadding(0, dp(10), 0, dp(18))
++            })
++        }
++        val dialog = createExpressiveDialog(root)
++        val cancelBtn = TextView(this).apply {
++            setText(android.R.string.cancel)
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++            typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++            setTextColor(cOnVar)
++            gravity = Gravity.CENTER
++            setPadding(dp(16), dp(10), dp(16), dp(10))
++            background = RippleDrawable(ColorStateList.valueOf(cRipple), cardShape(20f, Color.TRANSPARENT), null)
++            setOnClickListener { dialog.dismiss() }
++        }
++        val delBtn = pillButton(getString(R.string.blueos_assets_del_all), cErrorCont, cOnErrorCont) {
++            dialog.dismiss()
++            deleteFiles(File(ADDED).listFiles().orEmpty().toList(), getString(R.string.blueos_assets_deleted))
++        }
++        root.addView(LinearLayout(this).apply {
++            orientation = LinearLayout.HORIZONTAL
++            gravity = Gravity.END or Gravity.CENTER_VERTICAL
++            addView(cancelBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++                marginEnd = dp(8)
++            })
++            addView(delBtn)
++        })
++        dialog.show()
+     }
+ 
+     private fun deletePick() {
+@@ -809,22 +1340,164 @@ class BlueOSAssetsActivity : Activity() {
+             val items = try { installed() } catch (e: Exception) { Log.e(TAG, "list", e); emptyList() }
+             main.post {
+                 setBusy(false)
++                showAdded()
+                 if (items.isEmpty()) return@post
+                 val checked = BooleanArray(items.size)
+-                val labels = items.map { o ->
+-                    if (o.size > 0) "${o.title} · ${Formatter.formatShortFileSize(this, o.size)}" else o.title
+-                }.toTypedArray()
+-                AlertDialog.Builder(this)
+-                    .setTitle(R.string.blueos_assets_del_pick_title)
+-                    .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
+-                    .setPositiveButton(R.string.blueos_assets_del_do) { _, _ ->
+-                        val picked = items.filterIndexed { i, _ -> checked[i] }
+-                        if (picked.isNotEmpty()) {
+-                            deleteFiles(picked.flatMap { it.files }, getString(R.string.blueos_assets_deleted_some, picked.size))
++
++                val root = LinearLayout(this).apply {
++                    orientation = LinearLayout.VERTICAL
++                    background = cardShape(28f, cDialog)
++                    setPadding(dp(20), dp(22), dp(20), dp(18))
++                }
++                root.addView(TextView(this).apply {
++                    setText(R.string.blueos_assets_del_pick_title)
++                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
++                    typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++                    setTextColor(cOn)
++                })
++
++                val summary = TextView(this).apply {
++                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
++                    setTextColor(cOnVar)
++                }
++                val toggleAll = TextView(this).apply {
++                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
++                    typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++                    setTextColor(cOnSecondaryCont)
++                    setPadding(dp(14), dp(7), dp(14), dp(7))
++                    background = RippleDrawable(ColorStateList.valueOf(cRipple), cardShape(18f, cSecondaryCont), null)
++                    isClickable = true
++                    isFocusable = true
++                }
++                root.addView(LinearLayout(this).apply {
++                    orientation = LinearLayout.HORIZONTAL
++                    gravity = Gravity.CENTER_VERTICAL
++                    setPadding(0, dp(10), 0, dp(10))
++                    addView(summary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
++                    addView(toggleAll)
++                })
++
++                val itemBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
++                val itemScroll = ScrollView(this).apply { addView(itemBox) }
++                val maxListH = (resources.displayMetrics.heightPixels * 0.46f).toInt()
++                root.addView(itemScroll, LinearLayout.LayoutParams(
++                    ViewGroup.LayoutParams.MATCH_PARENT,
++                    if (items.size <= 5) ViewGroup.LayoutParams.WRAP_CONTENT else maxListH,
++                ))
++
++                lateinit var delBtn: TextView
++                val rowViews = mutableListOf<Pair<LinearLayout, CheckBox>>()
++
++                fun styleRow(idx: Int) {
++                    val (row, cb) = rowViews[idx]
++                    val on = checked[idx]
++                    cb.isChecked = on
++                    row.background = RippleDrawable(
++                        ColorStateList.valueOf(cRipple),
++                        cardShape(16f, if (on) cErrorCont else cItemOff),
++                        null,
++                    )
++                }
++
++                fun syncUi() {
++                    val pickedCount = checked.count { it }
++                    val pickedBytes = items.indices.filter { checked[it] }.sumOf { items[it].size }
++                    summary.text = buildString {
++                        append(getString(R.string.blueos_assets_pick_summary, pickedCount, items.size))
++                        if (pickedBytes > 0) append(" · ").append(Formatter.formatShortFileSize(this@BlueOSAssetsActivity, pickedBytes))
++                    }
++                    toggleAll.setText(if (checked.all { it }) R.string.blueos_assets_pick_none else R.string.blueos_assets_pick_all)
++                    delBtn.isEnabled = pickedCount > 0
++                    delBtn.alpha = if (pickedCount > 0) 1f else 0.4f
++                    delBtn.text = if (pickedCount > 0) "${getString(R.string.blueos_assets_del_do)} ($pickedCount)"
++                    else getString(R.string.blueos_assets_del_do)
++                }
++
++                items.forEachIndexed { idx, o ->
++                    val cb = CheckBox(this).apply {
++                        isClickable = false
++                        isFocusable = false
++                        buttonTintList = ColorStateList.valueOf(cError)
++                    }
++                    val texts = LinearLayout(this).apply {
++                        orientation = LinearLayout.VERTICAL
++                        addView(TextView(this@BlueOSAssetsActivity).apply {
++                            text = o.title
++                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
++                            typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++                            setTextColor(cOn)
++                        })
++                        if (o.size > 0) {
++                            addView(TextView(this@BlueOSAssetsActivity).apply {
++                                text = Formatter.formatShortFileSize(this@BlueOSAssetsActivity, o.size)
++                                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
++                                setTextColor(cOnVar)
++                                setPadding(0, dp(2), 0, 0)
++                            })
++                        }
++                    }
++                    val row = LinearLayout(this).apply {
++                        orientation = LinearLayout.HORIZONTAL
++                        gravity = Gravity.CENTER_VERTICAL
++                        setPadding(dp(12), dp(11), dp(14), dp(11))
++                        isClickable = true
++                        isFocusable = true
++                        addView(cb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++                            marginEnd = dp(8)
++                        })
++                        addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
++                        setOnClickListener {
++                            checked[idx] = !checked[idx]
++                            styleRow(idx)
++                            syncUi()
+                         }
+                     }
+-                    .setNegativeButton(android.R.string.cancel, null)
+-                    .show()
++                    rowViews += row to cb
++                    itemBox.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++                        if (idx > 0) topMargin = dp(6)
++                    })
++                }
++
++                val dialog = createExpressiveDialog(root)
++                val cancelBtn = TextView(this).apply {
++                    setText(android.R.string.cancel)
++                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++                    typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
++                    setTextColor(cOnVar)
++                    gravity = Gravity.CENTER
++                    setPadding(dp(16), dp(10), dp(16), dp(10))
++                    background = RippleDrawable(ColorStateList.valueOf(cRipple), cardShape(20f, Color.TRANSPARENT), null)
++                    setOnClickListener { dialog.dismiss() }
++                }
++                delBtn = pillButton(getString(R.string.blueos_assets_del_do), cErrorCont, cOnErrorCont) {
++                    val picked = items.filterIndexed { i, _ -> checked[i] }
++                    if (picked.isNotEmpty()) {
++                        dialog.dismiss()
++                        deleteFiles(picked.flatMap { it.files }, getString(R.string.blueos_assets_deleted_some, picked.size))
++                    }
++                }
++                root.addView(LinearLayout(this).apply {
++                    orientation = LinearLayout.HORIZONTAL
++                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
++                    setPadding(0, dp(14), 0, 0)
++                    addView(cancelBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++                        marginEnd = dp(8)
++                    })
++                    addView(delBtn)
++                })
++
++                toggleAll.setOnClickListener {
++                    val all = !checked.all { it }
++                    for (i in checked.indices) {
++                        checked[i] = all
++                        styleRow(i)
++                    }
++                    syncUi()
++                }
++
++                for (i in checked.indices) styleRow(i)
++                syncUi()
++                dialog.show()
+             }
+         }, "BlueOSAssets").start()
+     }
+@@ -836,8 +1509,9 @@ class BlueOSAssetsActivity : Activity() {
+             main.post {
+                 setBusy(false)
+                 report.text = done
++                reportCard.visibility = View.VISIBLE
+                 changed = true
+-                apply.visibility = View.VISIBLE
++                applyBtn.visibility = View.VISIBLE
+                 showAdded()
+             }
+         }, "BlueOSAssets").start()
+@@ -854,6 +1528,8 @@ class BlueOSAssetsActivity : Activity() {
+         add(getString(R.string.blueos_assets_p_plana), "spine/plana", "plana")
+         add(getString(R.string.blueos_assets_p_ui), "audio/ui")
+         add(getString(R.string.blueos_assets_k_wallpapers), WALLPAPERS)
++        add("${getString(R.string.blueos_assets_k_boot_finale)} · ${getString(R.string.blueos_assets_g_arona)}", "$BOOT_FINALE/arona.zip")
++        add("${getString(R.string.blueos_assets_k_boot_finale)} · ${getString(R.string.blueos_assets_g_plana)}", "$BOOT_FINALE/plana.zip")
+ 
+         val chibiDir = File("$ADDED/$CHIBI")
+         val chibiVoices = File(chibiDir, "voice").listFiles { f -> f.isDirectory }.orEmpty().associateBy { it.name }
+@@ -898,6 +1574,7 @@ class BlueOSAssetsActivity : Activity() {
+ 
+     companion object {
+         private const val TAG = "BlueOSAssets"
++        private const val TG_CHANNEL_URL = "https://t.me/BlueOSfirmware"
+         private const val REQ_TREE = 1
+         private const val REQ_ZIP = 2
+         private const val PREF_URI = "source"
+@@ -916,6 +1593,8 @@ class BlueOSAssetsActivity : Activity() {
+         private const val LOBBY = "lobby"
+         /** WallpaperPicker2 BlueOSWallpaperInfo.DIR: the 0.9 BlueOS wallpapers under [ADDED] */
+         private const val WALLPAPERS = "wallpapers"
++        private const val BOOT_FINALE = "boot-finale"
++        private val BOOT_FINALE_HINTS = listOf("финал", "finale", "boot", "загруз", "gacha")
+         private val WALLPAPER_EXT = setOf("jpg", "jpeg", "png", "webp")
+         private val WALLPAPER_DIRS = listOf("обои", "wallpaper")
+         private val LOBBY_VOICE = Regex("""^(.+?)_MemorialLobby_\d+(_\d+)?\.(ogg|wav|mp3|m4a|opus)$""", RegexOption.IGNORE_CASE)
+diff --git a/src/com/android/settings/blueos/BlueOSBackupActivity.kt b/src/com/android/settings/blueos/BlueOSBackupActivity.kt
+new file mode 100644
+index 00000000000..d72cb64abcc
+--- /dev/null
++++ b/src/com/android/settings/blueos/BlueOSBackupActivity.kt
+@@ -0,0 +1,242 @@
++/*
++ * SPDX-FileCopyrightText: BlueOS
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.blueos
++
++import android.app.Activity
++import android.app.AlertDialog
++import android.app.UiModeManager
++import android.content.Intent
++import android.content.res.Configuration
++import android.graphics.Typeface
++import android.graphics.drawable.GradientDrawable
++import android.net.Uri
++import android.os.Build
++import android.os.Bundle
++import android.os.SystemProperties
++import android.provider.Settings
++import android.util.Log
++import android.util.TypedValue
++import android.view.Gravity
++import android.view.View
++import android.widget.LinearLayout
++import android.widget.TextView
++import com.android.settings.R
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++import org.json.JSONObject
++
++/**
++ * BlueOS 0.9: «Настройки BlueOS в файле» (Settings → System; also a button on «Цвета» in Wallpaper & style). Every
++ * BlueOS setting (the Secure `blueos_*` keys) and the look that goes with it — the palette, the lock screen clock,
++ * the always-on display, the dark theme — saved to one JSON file the user picks, and loaded back from one: after a
++ * reset, or onto another phone. The wallpaper and the characters' files are not in it (the user has them).
++ *
++ * File: {"blueos_settings":1, "version":"0.9.0", "date":"…", "secure":{key:value…}, "night":0|1|2}. Loading writes
++ * exactly what the file has: a BlueOS key missing from it goes back to its default.
++ */
++class BlueOSBackupActivity : Activity() {
++
++    private lateinit var list: LinearLayout
++    private lateinit var status: TextView
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        setTitle(R.string.blueos_backup_title)
++        val col = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(dp(16), dp(8), dp(16), dp(24))
++        }
++        col.addView(text(getString(R.string.blueos_backup_intro), 16f, primary = false).apply {
++            setPadding(dp(8), dp(8), dp(8), dp(16))
++        })
++        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
++        col.addView(list)
++        status = text("", 14f, primary = true).apply { setPadding(dp(8), dp(16), dp(8), 0) }
++        col.addView(status)
++        group(listOf(
++            row(getString(R.string.blueos_backup_save), getString(R.string.blueos_backup_save_d)) { save() },
++            row(getString(R.string.blueos_backup_load), getString(R.string.blueos_backup_load_d)) { load() },
++        ))
++        setContentView(BlueOSPage.frame(this, getString(R.string.blueos_backup_title), col))
++    }
++
++    // ------------------------------------------------------------------ save
++
++    private fun save() {
++        val day = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
++        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
++            .addCategory(Intent.CATEGORY_OPENABLE)
++            .setType("application/json")
++            .putExtra(Intent.EXTRA_TITLE, getString(R.string.blueos_backup_file, day) + ".json"), REQ_SAVE)
++    }
++
++    /** The BlueOS keys and the look's system keys as they are now. */
++    private fun collect(): JSONObject {
++        val secure = JSONObject()
++        contentResolver.query(Settings.Secure.CONTENT_URI, arrayOf(Settings.NameValueTable.NAME,
++            Settings.NameValueTable.VALUE), null, null, null)?.use { c ->
++            while (c.moveToNext()) {
++                val name = c.getString(0) ?: continue
++                val value = c.getString(1) ?: continue
++                if (mine(name) || name in SYSTEM) secure.put(name, value)
++            }
++        }
++        return JSONObject().apply {
++            put(FORMAT, 1)
++            put("version", SystemProperties.get("ro.blueos.version", ""))
++            put("device", Build.DEVICE)
++            put("date", SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date()))
++            put("secure", secure)
++            put("night", getSystemService(UiModeManager::class.java)?.nightMode ?: UiModeManager.MODE_NIGHT_NO)
++        }
++    }
++
++    private fun write(uri: Uri) {
++        try {
++            val json = collect()
++            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toString(2).toByteArray()) }
++            status.text = getString(R.string.blueos_backup_saved, json.getJSONObject("secure").length())
++        } catch (e: Exception) {
++            Log.e(TAG, "save failed", e)
++            status.text = getString(R.string.blueos_backup_error, e.message ?: e.javaClass.simpleName)
++        }
++    }
++
++    // ------------------------------------------------------------------ load
++
++    private fun load() {
++        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
++            .addCategory(Intent.CATEGORY_OPENABLE)
++            .setType("*/*")
++            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream")),
++            REQ_LOAD)
++    }
++
++    private fun read(uri: Uri) {
++        val json = try {
++            val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
++            JSONObject(text).takeIf { it.optInt(FORMAT) >= 1 && it.optJSONObject("secure") != null }
++        } catch (e: Exception) {
++            Log.w(TAG, "not a settings file", e)
++            null
++        }
++        if (json == null) { status.setText(R.string.blueos_backup_not_ours); return }
++        val from = listOf(json.optString("date"), json.optString("version").takeIf { it.isNotEmpty() }?.let { "BlueOS $it" })
++            .filter { !it.isNullOrEmpty() }.joinToString(", ")
++        AlertDialog.Builder(this)
++            .setTitle(R.string.blueos_backup_load)
++            .setMessage(getString(R.string.blueos_backup_confirm, from))
++            .setPositiveButton(R.string.blueos_backup_replace) { _, _ -> restore(json) }
++            .setNegativeButton(android.R.string.cancel, null)
++            .show()
++    }
++
++    /** Exactly what the file has: BlueOS keys missing from it go back to their defaults. */
++    private fun restore(json: JSONObject) {
++        val cr = contentResolver
++        val secure = json.getJSONObject("secure")
++        val now = mutableListOf<String>()
++        cr.query(Settings.Secure.CONTENT_URI, arrayOf(Settings.NameValueTable.NAME), null, null, null)?.use { c ->
++            while (c.moveToNext()) c.getString(0)?.let { if (mine(it)) now += it }
++        }
++        var n = 0
++        try {
++            now.filter { !secure.has(it) }.forEach { Settings.Secure.putString(cr, it, null) }
++            secure.keys().forEach { k ->
++                if (!mine(k) && k !in SYSTEM) return@forEach                // only ours and the look's
++                Settings.Secure.putString(cr, k, secure.optString(k))
++                n++
++            }
++            if (json.has("night")) {
++                val mode = json.optInt("night")
++                try {
++                    getSystemService(UiModeManager::class.java)?.nightMode = mode
++                } catch (e: RuntimeException) {
++                    Log.w(TAG, "night mode", e)
++                }
++            }
++            status.text = getString(R.string.blueos_backup_loaded, n)
++        } catch (e: Exception) {
++            Log.e(TAG, "load failed", e)
++            status.text = getString(R.string.blueos_backup_error, e.message ?: e.javaClass.simpleName)
++        }
++    }
++
++    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
++        super.onActivityResult(requestCode, resultCode, data)
++        val uri = data?.data ?: return
++        if (resultCode != RESULT_OK) return
++        when (requestCode) {
++            REQ_SAVE -> write(uri)
++            REQ_LOAD -> read(uri)
++        }
++    }
++
++    // ------------------------------------------------------------------ ui (as «Благодарности»)
++
++    private fun row(title: String, summary: String, onClick: () -> Unit): View =
++        LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(dp(16), dp(14), dp(16), dp(14))
++            minimumHeight = dp(64)
++            gravity = Gravity.CENTER_VERTICAL
++            addView(text(title, 18f, primary = true))
++            addView(text(summary, 14f, primary = false))
++            isClickable = true
++            isFocusable = true
++            foreground = getDrawable(TypedValue().also {
++                theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true)
++            }.resourceId)
++            setOnClickListener { onClick() }
++        }
++
++    /** Android 17 Settings groups: rows on one card colour — 24 dp outer, 4 dp inner corners. */
++    private fun group(rows: List<View>) {
++        val card = color(android.R.color.system_surface_bright_light, android.R.color.system_surface_bright_dark)
++        rows.forEachIndexed { i, r ->
++            val big = dp(24).toFloat()
++            val small = dp(4).toFloat()
++            val top = if (i == 0) big else small
++            val bottom = if (i == rows.size - 1) big else small
++            r.background = GradientDrawable().apply {
++                setColor(card)
++                cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
++            }
++            r.clipToOutline = true
++            list.addView(r, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
++                LinearLayout.LayoutParams.WRAP_CONTENT).apply { if (i > 0) topMargin = dp(2) })
++        }
++    }
++
++    private fun text(s: String, sp: Float, primary: Boolean) = TextView(this).apply {
++        text = s
++        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
++        setTextColor(if (primary) color(android.R.color.system_on_surface_light, android.R.color.system_on_surface_dark)
++            else color(android.R.color.system_on_surface_variant_light, android.R.color.system_on_surface_variant_dark))
++    }
++
++    private fun dark() =
++        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
++
++    private fun color(light: Int, dark: Int) = getColor(if (dark()) dark else light)
++
++    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
++
++    companion object {
++        private const val TAG = "BlueOSBackup"
++        private const val REQ_SAVE = 1
++        private const val REQ_LOAD = 2
++        private const val FORMAT = "blueos_settings"
++        /** State, not the user's choice: the weather's cache, what the home wallpaper shows, the first-boot mark. */
++        private val SKIP = setOf("blueos_weather", "blueos_wall_jelly_view", "blueos_defaults_version")
++        /** The look that isn't ours but goes with it: palette (Monet style, colour), lock screen clock, AOD. */
++        private val SYSTEM = setOf("theme_customization_overlay_packages", "lock_screen_custom_clock_face",
++            "doze_always_on")
++
++        private fun mine(key: String) = key.startsWith("blueos_") && key !in SKIP
++    }
++}
+diff --git a/src/com/android/settings/blueos/BlueOSDashboardFragment.java b/src/com/android/settings/blueos/BlueOSDashboardFragment.java
+new file mode 100644
+index 00000000000..e4ab3918f31
+--- /dev/null
++++ b/src/com/android/settings/blueos/BlueOSDashboardFragment.java
+@@ -0,0 +1,42 @@
++/*
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.blueos;
++
++import android.app.settings.SettingsEnums;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settingslib.search.SearchIndexable;
++
++/**
++ * Top-level BlueOS hub inside Android Settings: gathers visual customization,
++ * Dynamic Island, companions, gestures/motion, and BlueOS system utilities
++ * in clear, intuitive categories.
++ */
++@SearchIndexable
++public class BlueOSDashboardFragment extends DashboardFragment {
++
++    private static final String TAG = "BlueOSDashboard";
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.PAGE_UNKNOWN;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.blueos_dashboard_fragment;
++    }
++
++    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new BaseSearchIndexProvider(R.xml.blueos_dashboard_fragment);
++}
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index 2a05a30620c..34fc17bfbbc 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -205,6 +205,7 @@ import com.android.settings.supervision.SupervisionDashboardFragment;
+ import com.android.settings.support.SupportDashboardActivity;
+ import com.android.settings.system.ResetDashboardFragment;
+ import com.android.settings.system.ShadePanelsFragment;
++import com.android.settings.blueos.BlueOSDashboardFragment;
+ import com.android.settings.system.SystemDashboardFragment;
+ import com.android.settings.tts.TextToSpeechSettings;
+ import com.android.settings.users.UserSettings;
+@@ -363,6 +364,7 @@ public class SettingsGateway {
+             ManageDomainUrls.class.getName(),
+             AutomaticStorageManagerSettings.class.getName(),
+             StorageDashboardFragment.class.getName(),
++            BlueOSDashboardFragment.class.getName(),
+             SystemDashboardFragment.class.getName(),
+             NetworkDashboardFragment.class.getName(),
+             ConnectedDeviceDashboardFragment.class.getName(),

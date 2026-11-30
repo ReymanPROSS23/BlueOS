@@ -1,10 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
+ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
  * SPDX-License-Identifier: Apache-2.0
  *
  * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
  * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
- * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
+ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
  */
 
 package org.blueos.arona
@@ -13,7 +13,15 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.DrawableWrapper
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.view.View
 import androidx.core.graphics.ColorUtils
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 import org.blueos.arona.BlueOSSettings as K
 
 /**
@@ -114,6 +122,20 @@ object BlueOSColorRoles {
     @JvmStatic fun lockMinutes(ctx: Context): Int? =
         if (role(ctx, K.COLOR_LOCK_MINUTES) == SAME_AS_HOURS) null else lockElement(ctx, K.COLOR_LOCK_MINUTES)
     const val SAME_AS_HOURS = -1
+    const val WEATHER_DEFAULT = -1
+
+    /** Returns ARGB tint for a live wallpaper weather effect, or 0 for natural default colors. */
+    @JvmStatic
+    fun wallWeatherTint(ctx: Context, key: String): Int {
+        val r = role(ctx, key)
+        if (r == WEATHER_DEFAULT) return 0
+        return lockRoleColor(ctx, key, r)
+    }
+
+    /** Preview dot color for a weather effect color row in settings. */
+    @JvmStatic
+    fun wallWeatherDot(ctx: Context, key: String, role: Int, defaultColor: Int): Int =
+        if (role == WEATHER_DEFAULT) defaultColor else lockRoleColor(ctx, key, role)
 
     // ------------------------------------------------------------------ AOD
 
@@ -180,13 +202,41 @@ object BlueOSColorRoles {
 
     // ------------------------------------------------------------------ home screen (Material roles)
 
+    const val WIDGET_BG_AUTO = 0
+    const val WIDGET_BG_ACCENT = 1
+    const val WIDGET_BG_DARK = 2
+    const val WIDGET_BG_LIGHT = 3
+
+    const val WIDGET_CLOCK_AUTO = -1
+    const val WIDGET_CLOCK_SAME_HOURS = -2
+
     /** The one accent of a widget, with what goes on it and its container. */
     class Accent(@JvmField val color: Int, @JvmField val on: Int, @JvmField val container: Int, @JvmField val onContainer: Int)
 
     private fun sys(ctx: Context, dark: Boolean, light: Int, night: Int) = ctx.getColor(if (dark) night else light)
 
+    private fun ownOrCustom(ctx: Context, key: String): Int =
+        K.int(ctx.contentResolver, key + K.COLOR_OWN).let { if (it != 0) it or OPAQUE else custom(ctx) }
+
+    private fun accentFromCustom(base: Int, dark: Boolean): Accent {
+        val raw = base or OPAQUE
+        val vals = hct(raw)
+        val h = vals[0]
+        val c = vals[1]
+        val t = vals[2]
+        val color = when {
+            dark && t < 50f -> hct(h, c, 50f)
+            !dark && t > 62f -> hct(h, c, 62f)
+            else -> raw
+        }
+        val on = if (luminance(color) > 0.34f) Color.BLACK else Color.WHITE
+        val container = hct(h, minOf(c, 48f), if (dark) 28f else 90f)
+        val onContainer = hct(h, minOf(c, 48f), if (dark) 92f else 14f)
+        return Accent(color, on, container, onContainer)
+    }
+
     @JvmStatic
-    fun homeAccent(ctx: Context, dark: Boolean): Accent = when (role(ctx, K.COLOR_HOME_ACCENT)) {
+    fun homeAccentForRole(ctx: Context, roleValue: Int, dark: Boolean): Accent = when (roleValue) {
         SECOND -> Accent(
             sys(ctx, dark, android.R.color.system_secondary_light, android.R.color.system_secondary_dark),
             sys(ctx, dark, android.R.color.system_on_secondary_light, android.R.color.system_on_secondary_dark),
@@ -197,10 +247,7 @@ object BlueOSColorRoles {
             sys(ctx, dark, android.R.color.system_on_tertiary_light, android.R.color.system_on_tertiary_dark),
             sys(ctx, dark, android.R.color.system_tertiary_container_light, android.R.color.system_tertiary_container_dark),
             sys(ctx, dark, android.R.color.system_on_tertiary_container_light, android.R.color.system_on_tertiary_container_dark))
-        CUSTOM -> hct(custom(ctx)).let { (h, c) ->
-            Accent(hct(h, c, if (dark) 80f else 40f), hct(h, c, if (dark) 20f else 100f),
-                hct(h, c, if (dark) 30f else 90f), hct(h, c, if (dark) 90f else 10f))
-        }
+        CUSTOM -> accentFromCustom(ownOrCustom(ctx, K.COLOR_HOME_ACCENT), dark)
         else -> Accent(
             sys(ctx, dark, android.R.color.system_primary_light, android.R.color.system_primary_dark),
             sys(ctx, dark, android.R.color.system_on_primary_light, android.R.color.system_on_primary_dark),
@@ -208,23 +255,119 @@ object BlueOSColorRoles {
             sys(ctx, dark, android.R.color.system_on_primary_container_light, android.R.color.system_on_primary_container_dark))
     }
 
-    /** The glyph on the icon plates. */
     @JvmStatic
-    fun iconGlyph(ctx: Context, dark: Boolean): Int = when (role(ctx, K.COLOR_ICONS)) {
-        TEXT -> sys(ctx, dark, android.R.color.system_on_surface_light, android.R.color.system_on_surface_dark)
+    fun homeAccent(ctx: Context, dark: Boolean): Accent = homeAccentForRole(ctx, role(ctx, K.COLOR_HOME_ACCENT), dark)
+
+    @JvmStatic
+    fun widgetBgMode(ctx: Context): Int = role(ctx, K.COLOR_WIDGET_BG)
+
+    @JvmStatic
+    fun widgetSurfaceBaseForMode(ctx: Context, mode: Int, dark: Boolean): Int {
+        val auto = sys(ctx, dark, android.R.color.system_surface_container_light, android.R.color.system_surface_container_dark)
+        return when (mode) {
+            WIDGET_BG_ACCENT -> BlueOSSurfaceMaterial.mix(homeAccent(ctx, dark).color, auto, 0.24f) or OPAQUE
+            WIDGET_BG_DARK -> 0xFF14151A.toInt()
+            WIDGET_BG_LIGHT -> 0xFFF4F5F8.toInt()
+            CUSTOM -> ownOrCustom(ctx, K.COLOR_WIDGET_BG)
+            else -> auto
+        }
+    }
+
+    @JvmStatic
+    fun widgetSurfaceBase(ctx: Context, dark: Boolean): Int =
+        widgetSurfaceBaseForMode(ctx, widgetBgMode(ctx), dark)
+
+    @JvmStatic
+    fun widgetSurfaceIsDark(ctx: Context, dark: Boolean): Boolean {
+        val mode = widgetBgMode(ctx)
+        if (mode == WIDGET_BG_AUTO || mode == WIDGET_BG_ACCENT) return dark
+        return luminance(widgetSurfaceBaseForMode(ctx, mode, dark)) < 0.36f
+    }
+
+    @JvmStatic
+    fun widgetOnSurface(ctx: Context, dark: Boolean): Int {
+        val mode = widgetBgMode(ctx)
+        if (mode == WIDGET_BG_AUTO || mode == WIDGET_BG_ACCENT) {
+            return sys(ctx, dark, android.R.color.system_on_surface_light, android.R.color.system_on_surface_dark)
+        }
+        return if (widgetSurfaceIsDark(ctx, dark)) 0xFFF2F4F8.toInt() else 0xFF1A1C1E.toInt()
+    }
+
+    @JvmStatic
+    fun widgetOnSurfaceVariant(ctx: Context, dark: Boolean): Int {
+        val mode = widgetBgMode(ctx)
+        if (mode == WIDGET_BG_AUTO || mode == WIDGET_BG_ACCENT) {
+            return sys(ctx, dark, android.R.color.system_on_surface_variant_light, android.R.color.system_on_surface_variant_dark)
+        }
+        return if (widgetSurfaceIsDark(ctx, dark)) 0xFFB8C0CC.toInt() else 0xFF4F545C.toInt()
+    }
+
+    /** Primary text/glyph color for widget-styled surfaces. */
+    @JvmStatic fun homeOnSurface(ctx: Context): Int = widgetOnSurface(ctx, isDark())
+    @JvmStatic fun homeAccent(ctx: Context): Int = homeAccent(ctx, isDark()).color
+    @JvmStatic fun homeOnPrimary(ctx: Context): Int = homeAccent(ctx, isDark()).on
+
+    @JvmStatic
+    fun widgetClockRoleColor(ctx: Context, key: String, roleValue: Int, dark: Boolean): Int = when (roleValue) {
+        TEXT -> Color.WHITE
+        ACCENT -> homeAccent(ctx, dark).color
         SECOND -> sys(ctx, dark, android.R.color.system_secondary_light, android.R.color.system_secondary_dark)
         THIRD -> sys(ctx, dark, android.R.color.system_tertiary_light, android.R.color.system_tertiary_dark)
+        CUSTOM -> ownOrCustom(ctx, key)
+        else -> widgetOnSurface(ctx, dark)
+    }
+
+    @JvmStatic
+    fun widgetClockHours(ctx: Context, dark: Boolean): Int {
+        val r = role(ctx, K.COLOR_WIDGET_CLOCK_HOURS)
+        return if (r == WIDGET_CLOCK_AUTO) widgetOnSurface(ctx, dark) else widgetClockRoleColor(ctx, K.COLOR_WIDGET_CLOCK_HOURS, r, dark)
+    }
+
+    @JvmStatic
+    fun widgetClockMinutes(ctx: Context, dark: Boolean): Int = when (val r = role(ctx, K.COLOR_WIDGET_CLOCK_MINUTES)) {
+        WIDGET_CLOCK_AUTO -> homeAccent(ctx, dark).color
+        WIDGET_CLOCK_SAME_HOURS -> widgetClockHours(ctx, dark)
+        else -> widgetClockRoleColor(ctx, K.COLOR_WIDGET_CLOCK_MINUTES, r, dark)
+    }
+
+    @JvmStatic
+    fun widgetClockHalo(ctx: Context, dark: Boolean): Int {
+        val r = role(ctx, K.COLOR_WIDGET_CLOCK_HALO)
+        return if (r == WIDGET_CLOCK_AUTO) widgetClockMinutes(ctx, dark) else widgetClockRoleColor(ctx, K.COLOR_WIDGET_CLOCK_HALO, r, dark)
+    }
+
+    @JvmStatic
+    fun iconGlyphForRole(ctx: Context, roleValue: Int, dark: Boolean): Int = when (roleValue) {
+        TEXT -> widgetOnSurface(ctx, dark)
+        SECOND -> sys(ctx, dark, android.R.color.system_secondary_light, android.R.color.system_secondary_dark)
+        THIRD -> sys(ctx, dark, android.R.color.system_tertiary_light, android.R.color.system_tertiary_dark)
+        CUSTOM -> ownOrCustom(ctx, K.COLOR_ICONS)
         else -> homeAccent(ctx, dark).color
     }
+
+    @JvmStatic
+    fun iconGlyph(ctx: Context, dark: Boolean): Int = iconGlyphForRole(ctx, role(ctx, K.COLOR_ICONS), dark)
 
     @JvmStatic fun labels(ctx: Context) = role(ctx, K.COLOR_LABELS)
 
     const val EQ_ACCENT = 0
     const val EQ_THIRD = 1
     const val EQ_TEXT = 2
+    const val EQ_CUSTOM = CUSTOM
 
-    /** «Эквалайзер» in «Цвета»: the bars in the accent, the third palette colour or like text (widgets pick a theme resource). */
+    /** «Эквалайзер» in «Цвета»: the bars in the widget accent, third palette colour, text or custom. */
     @JvmStatic fun eq(ctx: Context) = role(ctx, K.COLOR_EQ)
+
+    @JvmStatic
+    fun eqWidgetColorForRole(ctx: Context, roleValue: Int, dark: Boolean): Int = when (roleValue) {
+        EQ_THIRD -> sys(ctx, dark, android.R.color.system_tertiary_light, android.R.color.system_tertiary_dark)
+        EQ_TEXT -> widgetOnSurfaceVariant(ctx, dark)
+        EQ_CUSTOM -> ownOrCustom(ctx, K.COLOR_EQ)
+        else -> homeAccent(ctx, dark).color
+    }
+
+    @JvmStatic
+    fun eqWidgetColor(ctx: Context, dark: Boolean = isDark()): Int = eqWidgetColorForRole(ctx, eq(ctx), dark)
 
     /**
      * 0.8: the same «Эквалайзер» role drawn right on the wallpaper — on the lock screen light like its text (the lock
@@ -232,16 +375,333 @@ object BlueOSColorRoles {
      */
     @JvmStatic
     fun eqOnWallpaper(ctx: Context, locked: Boolean): Int {
-        if (locked) return when (eq(ctx)) {
+        val r = eq(ctx)
+        if (r == EQ_CUSTOM) return ownOrCustom(ctx, K.COLOR_EQ)
+        if (locked) return when (r) {
             EQ_THIRD -> lockColor(ctx, THIRD)
             EQ_TEXT -> Color.WHITE
-            else -> lockColor(ctx, ACCENT)
+            else -> if (role(ctx, K.COLOR_HOME_ACCENT) == ACCENT) lockColor(ctx, ACCENT) else homeAccent(ctx, true).color
         }
-        val dark = isDark()
-        return when (eq(ctx)) {
-            EQ_THIRD -> sys(ctx, dark, android.R.color.system_tertiary_light, android.R.color.system_tertiary_dark)
-            EQ_TEXT -> sys(ctx, dark, android.R.color.system_on_surface_variant_light, android.R.color.system_on_surface_variant_dark)
-            else -> sys(ctx, dark, android.R.color.system_primary_light, android.R.color.system_primary_dark)
+        return eqWidgetColorForRole(ctx, r, isDark())
+    }
+}
+
+/**
+ * BlueOS 1.0: single source of truth for widget-aligned surface materials (widgets, app icon plates,
+ * dynamic island, side panel, floating window chrome, back-gesture fan).
+ */
+object BlueOSSurfaceMaterial {
+    data class Spec(
+        @JvmField val material: Int,
+        @JvmField val fillColor: Int,
+        @JvmField val strokeColor: Int,
+        @JvmField val strokeWidthPx: Float,
+        @JvmField val blurRadiusPx: Float,
+    )
+
+    @JvmStatic fun withAlpha(color: Int, a: Float): Int =
+        (color and 0x00ffffff) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
+
+    @JvmStatic fun mix(a: Int, b: Int, f: Float): Int = Color.rgb(
+        (Color.red(a) * f + Color.red(b) * (1f - f)).toInt(),
+        (Color.green(a) * f + Color.green(b) * (1f - f)).toInt(),
+        (Color.blue(a) * f + Color.blue(b) * (1f - f)).toInt(),
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun blurRadiusPx(ctx: Context, material: Int, blurOverride: Int? = null): Float {
+        if (material == 2) return 0f
+        val p = (blurOverride ?: K.int(ctx.contentResolver, K.WIDGET_BLUR)).coerceIn(0, 100)
+        val raw = (if (material == 1) maxOf(p, 15) else p) / 100f * 30f * ctx.resources.displayMetrics.density
+        return if (raw >= 1f) maxOf(raw, 11f) else 0f
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun resolve(
+        ctx: Context,
+        materialOverride: Int? = null,
+        transparencyOverride: Int? = null,
+        blurOverride: Int? = null,
+    ): Spec {
+        val cr = ctx.contentResolver
+        val dark = BlueOSColorRoles.isDark()
+        val card = BlueOSColorRoles.widgetSurfaceBase(ctx, dark)
+        val onS = BlueOSColorRoles.widgetOnSurface(ctx, dark)
+        val accent = BlueOSColorRoles.homeAccent(ctx, dark).color
+        val m = materialOverride ?: K.int(cr, K.WIDGET_MATERIAL)
+        val o = 1f - (transparencyOverride ?: K.int(cr, K.WIDGET_TRANSPARENCY)).coerceIn(0, 100) / 100f
+        val blurPx = blurRadiusPx(ctx, m, blurOverride)
+        val dp = ctx.resources.displayMetrics.density
+        return when (m) {
+            1 -> Spec(m, withAlpha(card, 0.65f * o), withAlpha(onS, 0.30f), 1.25f * dp, blurPx)
+            2 -> Spec(m, card, 0, 0f, 0f)
+            3 -> Spec(m, withAlpha(card, 0.24f * o), withAlpha(onS, 0.65f), 1.85f * dp, blurPx)
+            4 -> Spec(m, withAlpha(mix(accent, card, 0.26f), o), 0, 0f, blurPx)
+            else -> Spec(m, withAlpha(card, o), 0, 0f, blurPx)
         }
+    }
+
+    @JvmStatic
+    fun shapeDrawable(spec: Spec, cornerPx: Float): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = cornerPx
+        setColor(spec.fillColor)
+        if (spec.strokeColor != 0 && spec.strokeWidthPx > 0f) {
+            setStroke(spec.strokeWidthPx.toInt().coerceAtLeast(1), spec.strokeColor)
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun background(
+        root: View,
+        cornerPx: Float,
+        materialOverride: Int? = null,
+        transparencyOverride: Int? = null,
+        blurOverride: Int? = null,
+    ): Drawable? {
+        val spec = resolve(root.context, materialOverride, transparencyOverride, blurOverride)
+        return backgroundForSpec(root, spec, cornerPx)
+    }
+
+    @JvmStatic
+    fun backgroundForSpec(root: View, spec: Spec, cornerPx: Float): Drawable? {
+        if (spec.material == 2 || spec.blurRadiusPx < 1f) {
+            detachBlur(root)
+            return shapeDrawable(spec, cornerPx)
+        }
+        detachBlur(root)
+        return withBlur(root, shapeDrawable(spec, cornerPx), spec.blurRadiusPx, cornerPx)
+    }
+
+    @JvmStatic
+    fun withBlur(root: View, content: Drawable?, radiusPx: Float, cornerPx: Float): Drawable? {
+        if (radiusPx < 1f) return content ?: ColorDrawable(Color.TRANSPARENT)
+        if (!root.isAttachedToWindow) return null
+        val blur = blurDrawable(root, cornerPx, radiusPx)
+            ?: return content ?: ColorDrawable(Color.TRANSPARENT)
+        return if (content == null) blur else LayerDrawable(arrayOf(blur, content))
+    }
+
+    @JvmStatic
+    fun blurDrawable(view: View, cornerPx: Float, radiusPx: Float): Drawable? =
+        blurDrawable(view, cornerPx, cornerPx, cornerPx, cornerPx, radiusPx)
+
+    @JvmStatic
+    fun blurDrawable(
+        view: View,
+        tlPx: Float,
+        trPx: Float,
+        blPx: Float,
+        brPx: Float,
+        radiusPx: Float,
+    ): Drawable? = try {
+        val root = View::class.java.getMethod("getViewRootImpl").invoke(view) ?: return null
+        val d = root.javaClass.getMethod("createBackgroundBlurDrawable").invoke(root) as Drawable
+        d.javaClass.getMethod("setBlurRadius", Int::class.javaPrimitiveType).invoke(d, radiusPx.toInt())
+        d.javaClass.getMethod(
+            "setCornerRadius",
+            Float::class.javaPrimitiveType,
+            Float::class.javaPrimitiveType,
+            Float::class.javaPrimitiveType,
+            Float::class.javaPrimitiveType,
+        ).invoke(d, tlPx, trPx, blPx, brPx)
+        d.javaClass.getMethod("setColor", Int::class.javaPrimitiveType).invoke(d, Color.TRANSPARENT)
+        val blur = WallpaperBlurDrawable(d)
+        track(view, blur)
+        blur
+    } catch (_: Throwable) {
+        null
+    }
+
+    @JvmStatic
+    fun detachBlur(view: View) {
+        var removed = false
+        val it = tracked.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            val v = entry.value.get()
+            if (v == null || v === view) {
+                val d = entry.key
+                if (d is WallpaperBlurDrawable) d.clearBlur()
+                d.alpha = 0
+                d.setVisible(false, false)
+                it.remove()
+                if (v === view) removed = true
+            }
+        }
+        if (removed) view.invalidate()
+    }
+
+    @JvmStatic
+    fun isBlurActive(d: Drawable?): Boolean = d != null && tracked.containsKey(d)
+
+    @JvmStatic
+    fun detachSingleBlur(d: Drawable?) {
+        if (d == null) return
+        val v = tracked.remove(d)?.get()
+        if (d is WallpaperBlurDrawable) d.clearBlur()
+        d.alpha = 0
+        d.setVisible(false, false)
+        v?.invalidate()
+    }
+
+    @JvmStatic
+    fun refreshBlur(view: View) {
+        syncAlpha()
+        refreshDrawableBlur(view.background)
+        view.invalidate()
+    }
+
+    private fun refreshDrawableBlur(d: Drawable?) {
+        when (d) {
+            is WallpaperBlurDrawable -> d.syncBoundsNow()
+            is LayerDrawable -> for (i in 0 until d.numberOfLayers) refreshDrawableBlur(d.getDrawable(i))
+        }
+    }
+
+    @JvmStatic
+    fun updateCornerRadius(drawable: Drawable?, cornerPx: Float) {
+        when (drawable) {
+            is GradientDrawable -> drawable.cornerRadius = cornerPx
+            is WallpaperBlurDrawable -> drawable.setCornerRadiusPx(cornerPx)
+            is LayerDrawable -> for (i in 0 until drawable.numberOfLayers) {
+                updateCornerRadius(drawable.getDrawable(i), cornerPx)
+            }
+        }
+    }
+
+    /** Mutates fill and stroke on existing [GradientDrawable] layers in-place without recreating blur layers. */
+    @JvmStatic
+    fun updateSurfaceColors(
+        drawable: Drawable?,
+        fillColor: Int,
+        strokeColor: Int,
+        strokeWidthPx: Float,
+    ): Boolean {
+        return when (drawable) {
+            is GradientDrawable -> {
+                drawable.setColor(fillColor)
+                if (strokeColor != 0 && strokeWidthPx > 0f) {
+                    drawable.setStroke(strokeWidthPx.toInt().coerceAtLeast(1), strokeColor)
+                } else {
+                    drawable.setStroke(0, 0)
+                }
+                true
+            }
+            is LayerDrawable -> {
+                var updated = false
+                for (i in 0 until drawable.numberOfLayers) {
+                    if (updateSurfaceColors(drawable.getDrawable(i), fillColor, strokeColor, strokeWidthPx)) {
+                        updated = true
+                    }
+                }
+                updated
+            }
+            else -> false
+        }
+    }
+
+    private class WallpaperBlurDrawable(private val blur: Drawable) : DrawableWrapper(blur) {
+        fun clearBlur() {
+            try {
+                blur.javaClass.getMethod("setBlurRadius", Int::class.javaPrimitiveType).invoke(blur, 0)
+            } catch (_: Throwable) {
+            }
+        }
+
+        fun setCornerRadiusPx(cornerPx: Float) {
+            try {
+                blur.javaClass.getMethod("setCornerRadius", Float::class.javaPrimitiveType).invoke(blur, cornerPx)
+            } catch (_: Throwable) {
+            }
+        }
+
+        fun syncBoundsNow() {
+            val b = bounds
+            if (!b.isEmpty) {
+                blur.setBounds(b.left, b.top, b.right, b.bottom)
+                invalidateSelf()
+            }
+        }
+
+        override fun setAlpha(alpha: Int) {
+            val wasTransparent = blur.alpha == 0
+            super.setAlpha(alpha)
+            if (wasTransparent && alpha != 0 && isVisible && !bounds.isEmpty) {
+                blur.setBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            }
+        }
+
+        override fun setVisible(visible: Boolean, restart: Boolean): Boolean {
+            val changed = super.setVisible(visible, restart)
+            if (changed && visible && blur.alpha != 0 && !bounds.isEmpty) {
+                blur.setBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            }
+            return changed
+        }
+    }
+
+    private val tracked = WeakHashMap<Drawable, WeakReference<View>>()
+    private val hooked = WeakHashMap<View, Boolean>()
+    private val attachHooked = WeakHashMap<View, Boolean>()
+
+    private fun track(view: View, d: Drawable) {
+        tracked[d] = WeakReference(view)
+        if (attachHooked.put(view, true) == null) {
+            view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    val rv = v.rootView
+                    if (hooked.put(rv, true) == null) {
+                        rv.viewTreeObserver.addOnPreDrawListener { syncAlpha(); true }
+                    }
+                    syncAlpha()
+                }
+                override fun onViewDetachedFromWindow(v: View) {
+                    detachBlur(v)
+                }
+            })
+        }
+        val root = view.rootView
+        if (hooked.put(root, true) == null) {
+            root.viewTreeObserver.addOnPreDrawListener { syncAlpha(); true }
+        }
+        syncAlpha()
+    }
+
+    private fun syncAlpha() {
+        if (tracked.isEmpty()) return
+        val it = tracked.entries.iterator()
+        while (it.hasNext()) {
+            val (d, ref) = it.next()
+            val v = ref.get()
+            if (v == null) {
+                it.remove()
+                continue
+            }
+            val a = (shownAlpha(v) * 255).toInt()
+            val previous = d.alpha
+            if (previous != a) {
+                d.alpha = a
+                if (a == 0 || previous == 0 || a == 255) {
+                    if (d is WallpaperBlurDrawable && a != 0) d.syncBoundsNow()
+                    v.invalidate()
+                }
+            }
+        }
+    }
+
+    private fun shownAlpha(v: View): Float {
+        if (!v.isAttachedToWindow) return 0f
+        var a = 1f
+        var p: View? = v
+        while (p != null) {
+            if (p.visibility != View.VISIBLE) return 0f
+            a *= p.alpha
+            if (a < 0.004f) return 0f
+            p = p.parent as? View
+        }
+        return a
     }
 }

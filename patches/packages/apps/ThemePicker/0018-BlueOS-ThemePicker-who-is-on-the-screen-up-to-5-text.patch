@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Mon, 9 Nov 2026 09:29:09 +0700
-Subject: [PATCH 18/23] BlueOS: ThemePicker: who is on the screen (up to 5),
+Subject: [PATCH 18/24] BlueOS: ThemePicker: who is on the screen (up to 5),
  text language, bubble follows, thrown when shaken
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

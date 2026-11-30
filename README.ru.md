@@ -3,13 +3,13 @@
 [English](README.md) | **Русский**
 
 BlueOS — фанатская прошивка в стиле **Blue Archive** на базе **LineageOS 24.0 (Android 17)**.
-Разрабатывается на **Google Pixel 6a**. В сборках 0.9.0 есть Google Play.
+Разрабатывается на **Google Pixel 6a**. В BlueOS 1.0 для Pixel 6a уже включён Google Play.
 
 ## Скачать BlueOS
 
 | Устройство | Последняя сборка | Инструкция |
 | --- | --- | --- |
-| **Google Pixel 6a** (`bluejay`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0) · основной релиз | [Установка](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0/INSTALL.ru.md) |
+| **Google Pixel 6a** (`bluejay`) | [1.0](https://github.com/m89wppy/BlueOS/releases/tag/v1.0) · основной релиз | [Установка](https://github.com/m89wppy/BlueOS/releases/download/v1.0/INSTALL.ru.md) |
 | **Samsung Galaxy S20 FE Snapdragon** (`r8q`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-r8q) | [Установка](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-r8q/INSTALL-S20FE.ru.md) |
 | **POCO X3 Pro** (`vayu`, `bhima`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-vayu) | [Установка](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-vayu/INSTALL-POCOX3Pro.ru.md) |
 | **TrebleDroid GSI** (`arm64_bvN4`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-gsi-treble) · экспериментальная | [Инструкция по DSU](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-gsi-treble/GSI.ru.md) |
@@ -23,13 +23,12 @@ BlueOS — фанатская прошивка в стиле **Blue Archive** н
 GSI 0.9.0 проверили через DSU на Pixel 6a. Совместимость с другими телефонами зависит от устройства.
 Перед установкой выберите инструкцию для своей модели и сделайте резервную копию. При разблокировке загрузчика и форматировании данные стираются.
 
-## Что нового в 0.9.0
+## Что нового в 1.0
 
-- **3D-чиби на рабочем столе.** Реагируют на касания, двигаются по экрану и взаимодействуют с виджетами.
-- **Интерактивное лобби.** На экране блокировки смахните вправо от левого края. При тестировании проверили 279 сцен.
-- **Желе на обоях.** Выбранные участки обоев реагируют на движение телефона и касания.
-- **Календарь и обои.** Добавили виджет месяца и импорт обоев с телефона.
-- **Исправления и оптимизация.** Размытие виджетов сохраняется после возврата из «Недавних», живые обои и погода требуют меньше ресурсов при пролистывании.
+- Раздел настроек BlueOS, резервное копирование и восстановление настроек.
+- Изменение размера папок и выбор нескольких приложений на рабочем столе.
+- Обновлённые предпросмотр экрана блокировки и управление громкостью.
+- Разговор с персонажем и офлайн-распознавание русской фразы активации.
 
 ## Как это выглядит
 
@@ -52,7 +51,7 @@ BlueOS — неофициальный фанатский проект, кото�
 
 ## Исходники и документация
 
-- [Исходники BlueOS 0.9.0](https://github.com/m89wppy/BlueOS/tree/v0.9.0)
+- [Исходники BlueOS 1.0](https://github.com/m89wppy/BlueOS/tree/v1.0)
 - [Сборка BlueOS](BUILDING.ru.md) и [портирование на другое устройство](PORTING.ru.md)
 - [Руководство для ИИ-агента](AGENTS.md)
 - [Благодарности](THANKS.ru.md)

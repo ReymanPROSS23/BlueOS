@@ -1,0 +1,898 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m89wppy <106643038+m89wppy@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 22:09:48 +0700
+Subject: [PATCH] BlueOS: packages/apps/Updater changes for 1.0
+
+---
+ app/Android.bp                                |   2 +
+ app/proguard-rules.pro                        |   5 +
+ .../updater/UpdatesScaffoldActivity.kt        |   9 +
+ .../network/UpdatesNetworkDataSource.kt       |   7 +-
+ .../updater/deviceinfo/BlueOSCharacter.kt     | 128 ++++++++
+ .../updater/deviceinfo/DeviceInfoUtils.kt     |   5 +-
+ .../updater/deviceinfo/UpdaterCard.kt         | 309 +++---------------
+ .../updater/updatescheck/UpdatesCheck.kt      |  58 ++--
+ app/src/main/res/drawable/blueos_logo.xml     |  17 +
+ app/src/main/res/values-ru/blueos_strings.xml |  28 ++
+ app/src/main/res/values-ru/strings.xml        |   8 +-
+ app/src/main/res/values/blueos_strings.xml    |  28 ++
+ app/src/main/res/values/strings.xml           |  18 +-
+ 13 files changed, 323 insertions(+), 299 deletions(-)
+ create mode 100644 app/src/main/java/org/lineageos/updater/deviceinfo/BlueOSCharacter.kt
+ create mode 100644 app/src/main/res/drawable/blueos_logo.xml
+ create mode 100644 app/src/main/res/values-ru/blueos_strings.xml
+ create mode 100644 app/src/main/res/values/blueos_strings.xml
+
+diff --git a/app/Android.bp b/app/Android.bp
+index 2cbfcf9..783633d 100644
+--- a/app/Android.bp
++++ b/app/Android.bp
+@@ -80,6 +80,8 @@ android_app {
+         "Updater_com.squareup.okhttp3_okhttp",
+         "kotlin-stdlib",
+         "kotlinx_serialization_json",
++        // BlueOS: Arona / Plana on the page
++        "BlueOSAronaLib",
+     ],
+ 
+     optimize: {
+diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
+index bd1b53b..9a7d1a5 100644
+--- a/app/proguard-rules.pro
++++ b/app/proguard-rules.pro
+@@ -26,3 +26,8 @@
+ # SettingsLib transitively bundles android.app.admin.flags classes that are
+ # also provided by the platform framework; suppress the duplicate-class warnings.
+ -dontwarn android.app.admin.flags.**
++
++# BlueOS: the character on the system update page (BlueOSAronaLib, Spine)
++-keep class org.blueos.arona.** { *; }
++-keep class com.esotericsoftware.** { *; }
++-dontwarn com.esotericsoftware.**
+diff --git a/app/src/main/java/org/lineageos/updater/UpdatesScaffoldActivity.kt b/app/src/main/java/org/lineageos/updater/UpdatesScaffoldActivity.kt
+index bb6bc87..c86083f 100644
+--- a/app/src/main/java/org/lineageos/updater/UpdatesScaffoldActivity.kt
++++ b/app/src/main/java/org/lineageos/updater/UpdatesScaffoldActivity.kt
+@@ -45,7 +45,11 @@ import com.android.settingslib.spa.widget.ui.Category
+ import org.lineageos.updater.controller.UpdaterController
+ import org.lineageos.updater.data.Update
+ import org.lineageos.updater.data.UpdateStatus
++import org.lineageos.updater.deviceinfo.BlueOSLine
++import org.lineageos.updater.deviceinfo.BlueOSMood
++import org.lineageos.updater.deviceinfo.BlueOSUpdaterMood
+ import org.lineageos.updater.deviceinfo.DeviceInfoBanner
++import org.lineageos.updater.deviceinfo.blueOSCharacterShown
+ import org.lineageos.updater.preferences.PreferencesActivity
+ import org.lineageos.updater.updates.UpdateList
+ import org.lineageos.updater.updates.action.AlertDialogState
+@@ -308,8 +312,13 @@ private fun UpdatesActionPane(
+         }
+     }
+     val updatesCheckUiState = rememberUpdatesCheckUiState(model.state)
++    // BlueOS 0.9: what Arona / Plana says (and how she looks) follows the page's state
++    val mood = BlueOSMood.of(updatesCheckUiState.displayedState, updates)
++    androidx.compose.runtime.SideEffect { BlueOSUpdaterMood.mood = mood }
++    val talking = remember { blueOSCharacterShown() }
+ 
+     Column(modifier = modifier) {
++        if (talking) BlueOSLine(mood = mood, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+         UpdatesCheck(
+             model = model,
+             uiState = updatesCheckUiState,
+diff --git a/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt b/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt
+index 2f1407f..c93df30 100644
+--- a/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt
++++ b/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt
+@@ -30,7 +30,8 @@ class UpdatesNetworkDataSource(private val context: Context) {
+ 
+     private val client = OkHttpClient.Builder()
+         .callTimeout(10, TimeUnit.SECONDS)
+-        .followRedirects(false)
++        .followRedirects(true)
++        .followSslRedirects(true)
+         .build()
+ 
+     fun fetchUpdates(): List<NetworkUpdate> {
+@@ -39,6 +40,10 @@ class UpdatesNetworkDataSource(private val context: Context) {
+             .build()
+ 
+         val responseBody = client.newCall(request).execute().use { response ->
++            if (response.code == 404) {
++                // Server is reachable; no OTA manifest published for this device yet.
++                return emptyList()
++            }
+             if (!response.isSuccessful) {
+                 throw IOException("Unexpected HTTP status: ${response.code}")
+             }
+diff --git a/app/src/main/java/org/lineageos/updater/deviceinfo/BlueOSCharacter.kt b/app/src/main/java/org/lineageos/updater/deviceinfo/BlueOSCharacter.kt
+new file mode 100644
+index 0000000..c271a63
+--- /dev/null
++++ b/app/src/main/java/org/lineageos/updater/deviceinfo/BlueOSCharacter.kt
+@@ -0,0 +1,128 @@
++/*
++ * SPDX-FileCopyrightText: BlueOS
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.lineageos.updater.deviceinfo
++
++import androidx.annotation.StringRes
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.SpanStyle
++import androidx.compose.ui.text.buildAnnotatedString
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.withStyle
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.viewinterop.AndroidView
++import com.android.settingslib.spa.framework.theme.SettingsDimension
++import org.blueos.arona.AronaReplies
++import org.blueos.arona.AronaView
++import org.blueos.arona.Character
++import org.lineageos.updater.R
++import org.lineageos.updater.data.Update
++import org.lineageos.updater.data.UpdateStatus
++import org.lineageos.updater.updatescheck.UpdatesCheckState
++
++/**
++ * BlueOS 0.9 (approved mockup mockups/blueos-0.9-updater.html): Arona or Plana — whoever the user chose for the lock
++ * screen — peeks out of the header and says what is going on. Her face follows the line (the lock screen's mapping,
++ * [AronaReplies.face]); no voice: this is a settings page. Without the characters' files (a public build) she isn't
++ * there and the page shows the system's own texts.
++ */
++enum class BlueOSMood(@StringRes val arona: Int, @StringRes val plana: Int, val sfx: String) {
++    CHECKING(R.string.blueos_a_checking, R.string.blueos_p_checking, "Think"),
++    NONE(R.string.blueos_a_none, R.string.blueos_p_none, "Respond"),
++    AVAILABLE(R.string.blueos_a_available, R.string.blueos_p_available, "Twinkle"),
++    DOWNLOAD(R.string.blueos_a_download, R.string.blueos_p_download, "Respond"),
++    INSTALL(R.string.blueos_a_install, R.string.blueos_p_install, "Exclaim"),
++    READY(R.string.blueos_a_ready, R.string.blueos_p_ready, "Twinkle"),
++    FAILED(R.string.blueos_a_failed, R.string.blueos_p_failed, "Sweat"),
++    ERROR(R.string.blueos_a_error, R.string.blueos_p_error, "Sweat");
++
++    companion object {
++        /** What the page is about now: the busiest update first, then the check itself. */
++        fun of(check: UpdatesCheckState, updates: List<Update>): BlueOSMood {
++            val st = updates.map { it.status }.toSet()
++            return when {
++                UpdateStatus.UPDATED_NEED_REBOOT in st -> READY
++                UpdateStatus.INSTALLATION_FAILED in st || UpdateStatus.VERIFICATION_FAILED in st -> FAILED
++                UpdateStatus.INSTALLING in st || UpdateStatus.INSTALLATION_SUSPENDED in st ||
++                    UpdateStatus.VERIFYING in st -> INSTALL
++                UpdateStatus.DOWNLOADING in st || UpdateStatus.STARTING in st || UpdateStatus.PAUSED in st ->
++                    DOWNLOAD
++                check == UpdatesCheckState.Checking -> CHECKING
++                check == UpdatesCheckState.NoInternet || check == UpdatesCheckState.Error -> ERROR
++                updates.isNotEmpty() -> AVAILABLE
++                else -> NONE
++            }
++        }
++    }
++}
++
++/** The page's current mood, set by the action pane, read by her view in the header. */
++object BlueOSUpdaterMood {
++    var mood by mutableStateOf(BlueOSMood.NONE)
++}
++
++/** Whether a character's files are on this phone (she is shown at all). */
++fun blueOSCharacterShown(): Boolean = Character.anyAvailable
++
++/** Her upper body, alive (idle, blinking); the face follows [BlueOSUpdaterMood]. */
++@Composable
++fun BlueOSCharacter(modifier: Modifier = Modifier) {
++    val context = LocalContext.current
++    val who = remember { Character.current(context.contentResolver) }
++    val mood = BlueOSUpdaterMood.mood
++    AndroidView(
++        factory = { ctx ->
++            AronaView(ctx).apply {
++                viewport = Character.ARONA.upperBody                    // keeps the upper body for Plana too
++                character = who
++            }
++        },
++        update = { view ->
++            val line = AronaReplies.Line(null, mood.sfx, "", "", "", "")
++            view.face(AronaReplies.face(AronaReplies.Kind.TAP, line, who), 600_000L)
++        },
++        modifier = modifier,
++    )
++}
++
++/** Her line under the header, as the lock screen's bubble: «Арона: …». */
++@Composable
++fun BlueOSLine(mood: BlueOSMood, modifier: Modifier = Modifier) {
++    val context = LocalContext.current
++    val who = remember { Character.current(context.contentResolver) }
++    val name = stringResource(if (who == Character.PLANA) R.string.blueos_name_plana else R.string.blueos_name_arona)
++    val text = stringResource(if (who == Character.PLANA) mood.plana else mood.arona)
++    val cs = MaterialTheme.colorScheme
++    Surface(
++        modifier = modifier
++            .fillMaxWidth()
++            .padding(horizontal = SettingsDimension.itemPaddingStart),
++        shape = RoundedCornerShape(20.dp),
++        color = cs.surfaceContainerHighest,
++        contentColor = cs.onSurface,
++    ) {
++        Text(
++            text = buildAnnotatedString {
++                withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.Bold)) { append("$name: ") }
++                append(text)
++            },
++            style = MaterialTheme.typography.bodyLarge,
++            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
++        )
++    }
++}
+diff --git a/app/src/main/java/org/lineageos/updater/deviceinfo/DeviceInfoUtils.kt b/app/src/main/java/org/lineageos/updater/deviceinfo/DeviceInfoUtils.kt
+index 126a7a4..466106f 100644
+--- a/app/src/main/java/org/lineageos/updater/deviceinfo/DeviceInfoUtils.kt
++++ b/app/src/main/java/org/lineageos/updater/deviceinfo/DeviceInfoUtils.kt
+@@ -33,8 +33,11 @@ object DeviceInfoUtils : SettingsLibDeviceInfoUtils() {
+     @JvmStatic
+     val buildDateTimestamp: Long = SystemProperties.getLong(PROP_BUILD_DATE, 0)
+ 
++    // BlueOS: the version people know (0.9.0), not LineageOS' (24.0)
+     @JvmStatic
+-    val buildVersion: String = SystemProperties.get(PROP_BUILD_VERSION, "")
++    val buildVersion: String = SystemProperties.get("ro.blueos.version", "").ifEmpty {
++        SystemProperties.get(PROP_BUILD_VERSION, "")
++    }
+ 
+     @JvmStatic
+     val buildVersionIncremental: String = SystemProperties.get(PROP_BUILD_VERSION_INCREMENTAL, "")
+diff --git a/app/src/main/java/org/lineageos/updater/deviceinfo/UpdaterCard.kt b/app/src/main/java/org/lineageos/updater/deviceinfo/UpdaterCard.kt
+index 2d7795f..59ae99f 100644
+--- a/app/src/main/java/org/lineageos/updater/deviceinfo/UpdaterCard.kt
++++ b/app/src/main/java/org/lineageos/updater/deviceinfo/UpdaterCard.kt
+@@ -24,6 +24,9 @@ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.sp
++import androidx.compose.material3.LocalContentColor
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.draw.drawWithCache
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.ColorFilter
+@@ -48,148 +51,6 @@ import org.lineageos.updater.R
+ import kotlin.math.max
+ import kotlin.math.roundToInt
+ 
+-// Brand guide: "Mark height based on text x-height". Approximate Roboto x-height from font size.
+-private const val MARK_X_HEIGHT_RATIO = 0.55f
+-
+-// Brand guide: "Do not warp, transform". Derive width from height to keep logo proportions.
+-private const val MARK_WIDTH_MULTIPLIER = 2.5f
+-
+-// Brand guide: "higher numbers' lower edges". Scale the gap from the mark, not a fixed dp.
+-private const val VERSION_MARK_SPACING_RATIO = 0.10f
+-
+-// Pattern: preferred circle radius before snapping the pattern to the card height.
+-private const val PATTERN_BASE_RADIUS_DP = 25
+-
+-// Pattern: keep each tile proportional to the circle radius on every screen size.
+-private const val PATTERN_TILE_RADIUS_RATIO = 6f
+-
+-private const val PATTERN_SHADER_SRC =
+-    """ uniform float iTileSize;
+-    uniform float iRadius;
+-    uniform float2 iResolution;
+-    layout(color) uniform half4 iPatternColor;
+-    layout(color) uniform half4 iSheenColor;
+-
+-    float circleAlpha(float2 point, float2 center, float radius) {
+-        return smoothstep(radius + 1.0, radius - 1.0, length(point - center));
+-    }
+-
+-    float bottomSemiAlpha(float2 point, float2 center, float radius) {
+-        return circleAlpha(point, center, radius) * step(center.y, point.y);
+-    }
+-
+-    float rightSemiAlpha(float2 point, float2 center, float radius) {
+-        return circleAlpha(point, center, radius) * step(center.x, point.x);
+-    }
+-
+-    half4 main(float2 fragCoord) {
+-        float tileSize = iTileSize;
+-        float radius = iRadius;
+-        float2 local = mod(fragCoord, tileSize);
+-        float hit = 0.0;
+-
+-        /* Accumulate coverage from this tile and its 8 neighbours. */
+-        for (int dy = -1; dy <= 1; dy++) {
+-            for (int dx = -1; dx <= 1; dx++) {
+-                float2 point = local - float2(float(dx), float(dy)) * tileSize;
+-
+-                /* Full circles. */
+-                hit = max(hit, circleAlpha(point, float2(tileSize / 3.0, 0.0), radius));
+-                hit = max(
+-                    hit,
+-                    circleAlpha(point, float2(tileSize * 2.0 / 3.0, tileSize / 3.0), radius)
+-                );
+-                hit = max(hit, circleAlpha(point, float2(0.0, tileSize * 2.0 / 3.0), radius));
+-
+-                /* Bottom semicircles. */
+-                hit = max(
+-                    hit,
+-                    bottomSemiAlpha(
+-                        point,
+-                        float2(tileSize / 3.0, tileSize * 2.0 / 3.0),
+-                        radius
+-                    )
+-                );
+-                hit = max(hit, bottomSemiAlpha(point, float2(tileSize * 2.0 / 3.0, 0.0), radius));
+-                hit = max(
+-                    hit,
+-                    bottomSemiAlpha(point, float2(0.0, tileSize / 3.0), radius)
+-                );
+-                hit = max(
+-                    hit,
+-                    bottomSemiAlpha(point, float2(tileSize / 2.0, tileSize / 2.0), radius)
+-                );
+-                hit = max(
+-                    hit,
+-                    bottomSemiAlpha(
+-                        point,
+-                        float2(tileSize * 5.0 / 6.0, tileSize * 5.0 / 6.0),
+-                        radius
+-                    )
+-                );
+-                hit = max(
+-                    hit,
+-                    bottomSemiAlpha(point, float2(tileSize / 6.0, tileSize / 6.0), radius)
+-                );
+-
+-                /* Right semicircles. */
+-                hit = max(
+-                    hit,
+-                    rightSemiAlpha(point, float2(tileSize / 2.0, tileSize * 5.0 / 6.0), radius)
+-                );
+-                hit = max(
+-                    hit,
+-                    rightSemiAlpha(point, float2(tileSize * 5.0 / 6.0, tileSize / 6.0), radius)
+-                );
+-                hit = max(
+-                    hit,
+-                    rightSemiAlpha(point, float2(tileSize / 6.0, tileSize / 2.0), radius)
+-                );
+-                hit = max(
+-                    hit,
+-                    rightSemiAlpha(
+-                        point,
+-                        float2(tileSize * 2.0 / 3.0, tileSize * 2.0 / 3.0),
+-                        radius
+-                    )
+-                );
+-                hit = max(hit, rightSemiAlpha(point, float2(0.0, 0.0), radius));
+-                hit = max(
+-                    hit,
+-                    rightSemiAlpha(point, float2(tileSize / 3.0, tileSize / 3.0), radius)
+-                );
+-            }
+-        }
+-
+-        /* Layer 1 — tiled shapes at 10% opacity. */
+-        float patternAlpha = 0.10 * hit * iPatternColor.a;
+-        half4 pattern = half4(iPatternColor.rgb * patternAlpha, patternAlpha);
+-
+-        /*
+-         * Layer 2 — linear sheen, clipped to the same pattern coverage.
+-         * The extra 16% multiplier matches the exported design opacity.
+-         */
+-        float2 gradEnd = float2(iResolution.x * 1.0314, iResolution.y * 0.9208);
+-        float2 dir = gradEnd;
+-        float t = clamp(dot(fragCoord, dir) / dot(dir, dir), 0.0, 1.0);
+-
+-        float gradAlpha;
+-        if (t <= 0.326923) {
+-            gradAlpha = 0.16;
+-        } else if (t <= 0.66) {
+-            gradAlpha = mix(0.16, 1.0, (t - 0.326923) / (0.66 - 0.326923));
+-        } else {
+-            gradAlpha = mix(1.0, 0.08, (t - 0.66) / (1.0 - 0.66));
+-        }
+-
+-        float sheenAlpha = gradAlpha * 0.16 * hit * iSheenColor.a;
+-        half4 sheen = half4(iSheenColor.rgb * sheenAlpha, sheenAlpha);
+-
+-        /* Composite sheen over the base pattern. */
+-        return sheen + pattern * (1.0 - sheen.a);
+-    }
+-"""
+-
+ @Composable
+ fun UpdaterCard(
+     buildVersion: String,
+@@ -199,130 +60,61 @@ fun UpdaterCard(
+     modifier: Modifier = Modifier,
+     shape: Shape = CornerExtraLarge1,
+ ) {
+-    val brandColor = colorResource(R.color.brand_primary)
+-    val onBrandColor = colorResource(R.color.on_brand_surface)
+-    val patternColor = colorResource(R.color.brand_pattern)
+-    val sheenColor = colorResource(R.color.brand_sheen)
+-
+-    val density = LocalDensity.current
+-    val displayLarge = MaterialTheme.typography.displayLarge
+-
+-    val versionStyle = remember(displayLarge) {
+-        /*
+-         * Brand guide: "Roboto Light version text, spaced in 8%".
+-         */
+-        displayLarge.copy(
+-            fontFamily = FontFamily.SansSerif,
+-            fontWeight = FontWeight.Light,
+-            letterSpacing = (-0.08).em,
+-            lineHeight = displayLarge.fontSize,
+-        )
++    // BlueOS 0.9 (approved mockup mockups/blueos-0.9-updater.html): the header in the theme's own roles
++    // (primary_container / on_primary_container: any wallpaper, light and dark), the BlueOS wordmark and the version
++    // in the digits of BlueOS' clocks, Arona / Plana peeking out on the right. LineageOS' teal pattern is gone.
++    val cs = MaterialTheme.colorScheme
++    val onCard = cs.onPrimaryContainer
++    val digits = remember {
++        FontFamily(android.graphics.Typeface.create("blueos-clock", android.graphics.Typeface.NORMAL))
+     }
+-
+-    val markHeight = remember(versionStyle, density) {
+-        with(density) { (versionStyle.fontSize.toPx() * MARK_X_HEIGHT_RATIO).toDp() }
+-    }
+-    val markWidth = markHeight * MARK_WIDTH_MULTIPLIER
+-
++    val versionStyle = MaterialTheme.typography.displayLarge.copy(
++        fontFamily = digits,
++        fontWeight = FontWeight.Medium,
++        fontSize = 72.sp,
++        lineHeight = 72.sp,
++    )
++    val showHer = remember { blueOSCharacterShown() }
+     Card(
+         modifier = modifier.fillMaxWidth(),
+         shape = shape,
+-        colors = CardDefaults.cardColors(
+-            containerColor = Color.Transparent,
+-            contentColor = onBrandColor,
+-        ),
++        colors = CardDefaults.cardColors(containerColor = cs.primaryContainer, contentColor = onCard),
+     ) {
+-        Box(
+-            modifier = Modifier
+-                .fillMaxWidth()
+-                .background(brandColor)
+-                .updaterHeaderPattern(
+-                    patternColor = patternColor,
+-                    sheenColor = sheenColor,
+-                ),
+-        ) {
+-            Column(modifier = Modifier.fillMaxWidth()) {
+-                Row(
+-                    modifier = Modifier
+-                        .fillMaxWidth()
+-                        .padding(SettingsDimension.paddingLarge),
+-                ) {
+-                    Image(
+-                        painter = painterResource(R.drawable.lineage_mark_tight),
+-                        contentDescription = stringResource(R.string.brand_name),
+-                        modifier = Modifier
+-                            .width(markWidth)
+-                            .alignBy { it.measuredHeight },
+-                        contentScale = ContentScale.FillWidth,
+-                        // Brand guide: "Use white when on dark backgrounds".
+-                        colorFilter = ColorFilter.tint(onBrandColor),
+-                    )
+-
+-                    Spacer(modifier = Modifier.width(markWidth * VERSION_MARK_SPACING_RATIO))
+-
+-                    Text(
+-                        text = buildVersion,
+-                        style = versionStyle,
+-                        modifier = Modifier.alignByBaseline(),
+-                    )
+-                }
+-
+-                Spacer(modifier = Modifier.height(SettingsSpace.medium5))
+-
+-                Row(
++        Box(modifier = Modifier.fillMaxWidth()) {
++            if (showHer) {
++                // her upper body, cut by the card's bottom edge (the viewport is 660 × 1187)
++                BlueOSCharacter(
+                     modifier = Modifier
+-                        .fillMaxWidth()
+-                        .padding(
+-                            horizontal = SettingsDimension.paddingLarge,
+-                            vertical = SettingsDimension.paddingLarge,
+-                        ),
+-                    horizontalArrangement = Arrangement.spacedBy(SettingsDimension.paddingLarge),
+-                ) {
+-                    InfoColumn(
+-                        label = stringResource(R.string.header_build_version, buildVersion),
+-                        value = stringResource(R.string.header_android_version, androidVersion),
+-                    )
+-                    InfoColumn(
+-                        label = stringResource(R.string.build_date),
+-                        value = buildDate,
+-                    )
+-                    InfoColumn(
+-                        label = stringResource(R.string.security_update),
+-                        value = securityPatch,
+-                    )
++                        .align(Alignment.BottomEnd)
++                        .padding(end = 4.dp)
++                        .width(124.dp)
++                        .height(223.dp),
++                )
++            }
++            Column(
++                modifier = Modifier
++                    .fillMaxWidth()
++                    .padding(start = 24.dp, top = 22.dp, bottom = 22.dp, end = if (showHer) 112.dp else 24.dp),
++            ) {
++                Image(
++                    painter = painterResource(R.drawable.blueos_logo),
++                    contentDescription = stringResource(R.string.brand_name),
++                    modifier = Modifier.width(96.dp),
++                    contentScale = ContentScale.FillWidth,
++                    colorFilter = ColorFilter.tint(onCard),
++                )
++                Text(text = buildVersion, style = versionStyle, color = onCard)
++                Spacer(modifier = Modifier.height(SettingsSpace.small1))
++                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
++                    InfoColumn(label = stringResource(R.string.blueos_hdr_android), value = androidVersion)
++                    InfoColumn(label = stringResource(R.string.blueos_hdr_build), value = buildDate)
++                    InfoColumn(label = stringResource(R.string.blueos_hdr_security), value = securityPatch)
+                 }
+             }
+         }
+     }
+ }
+ 
+-private fun Modifier.updaterHeaderPattern(
+-    patternColor: Color,
+-    sheenColor: Color,
+-): Modifier = drawWithCache {
+-    /*
+-     * Snap radius to height so each border lands at a circle start or center,
+-     * avoiding random cropped arcs.
+-     */
+-    val baseRadiusPx = PATTERN_BASE_RADIUS_DP.dp.toPx()
+-    val radiusSteps = max(1, (size.height / baseRadiusPx).roundToInt())
+-    val radiusPx = size.height / radiusSteps
+-    val tileSizePx = radiusPx * PATTERN_TILE_RADIUS_RATIO
+-
+-    val shader = RuntimeShader(PATTERN_SHADER_SRC).apply {
+-        setFloatUniform("iTileSize", tileSizePx)
+-        setFloatUniform("iRadius", radiusPx)
+-        setFloatUniform("iResolution", size.width, size.height)
+-        setColorUniform("iPatternColor", patternColor.toArgb())
+-        setColorUniform("iSheenColor", sheenColor.toArgb())
+-    }
+-    val brush = ShaderBrush(shader)
+-
+-    onDrawBehind {
+-        drawRect(brush)
+-    }
+-}
+-
+ @Composable
+ private fun InfoColumn(
+     label: String,
+@@ -333,13 +125,14 @@ private fun InfoColumn(
+     ) {
+         Text(
+             text = label,
+-            style = MaterialTheme.typography.titleSmall.copy(
+-                fontWeight = FontWeight.Normal,
+-            ),
++            style = MaterialTheme.typography.labelMedium,
++            color = LocalContentColor.current.copy(alpha = .78f),
++            maxLines = 1,
+         )
+         Text(
+             text = value,
+-            style = MaterialTheme.typography.bodyLarge,
++            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
++            maxLines = 1,
+         )
+     }
+ }
+diff --git a/app/src/main/java/org/lineageos/updater/updatescheck/UpdatesCheck.kt b/app/src/main/java/org/lineageos/updater/updatescheck/UpdatesCheck.kt
+index 9609642..85a4ba5 100644
+--- a/app/src/main/java/org/lineageos/updater/updatescheck/UpdatesCheck.kt
++++ b/app/src/main/java/org/lineageos/updater/updatescheck/UpdatesCheck.kt
+@@ -16,10 +16,19 @@ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
++import androidx.compose.material3.Button
+ import androidx.compose.material3.ButtonDefaults
+ import androidx.compose.material3.FilledTonalButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
++import androidx.compose.material3.Icon
++import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.Refresh
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.width
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+@@ -62,7 +71,7 @@ data class UpdatesCheckModel(
+ )
+ 
+ class UpdatesCheckUiState internal constructor(
+-    internal val displayedState: UpdatesCheckState,
++    val displayedState: UpdatesCheckState,
+ ) {
+     val isStatusVisible = when (displayedState) {
+         UpdatesCheckState.Idle -> false
+@@ -91,24 +100,21 @@ fun UpdatesCheck(
+         horizontalAlignment = Alignment.CenterHorizontally,
+         verticalArrangement = Arrangement.spacedBy(SettingsDimension.itemPaddingVertical),
+     ) {
++        // BlueOS 0.9: LineageOS' animations are gone; Arona / Plana says what happens (BlueOSLine). Without the
++        // characters' files the system's own text is shown instead.
++        val talking = remember { org.lineageos.updater.deviceinfo.blueOSCharacterShown() }
+         when (uiState.displayedState) {
+             UpdatesCheckState.Idle -> Unit
+-            UpdatesCheckState.Checking -> StatusContent(
+-                R.raw.sysupdater_progress,
+-                R.string.checking_for_updates,
+-            )
+-
+-            UpdatesCheckState.NoInternet -> StatusContent(
+-                R.raw.sysupdater_error,
+-                R.string.check_your_internet_connection,
+-                iterations = 1,
+-            )
+-
+-            UpdatesCheckState.Error -> StatusContent(
+-                R.raw.sysupdater_error,
+-                R.string.updates_check_failed,
+-                iterations = 1,
+-            )
++            UpdatesCheckState.Checking -> {
++                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(.7f))
++                if (!talking) SettingsBody(stringResource(R.string.checking_for_updates))
++            }
++
++            UpdatesCheckState.NoInternet ->
++                if (!talking) SettingsBody(stringResource(R.string.check_your_internet_connection))
++
++            UpdatesCheckState.Error ->
++                if (!talking) SettingsBody(stringResource(R.string.updates_check_failed))
+         }
+ 
+         if (model.canCheckForUpdates && uiState.displayedState !is UpdatesCheckState.Checking) {
+@@ -118,10 +124,10 @@ fun UpdatesCheck(
+         Text(
+             text = lastCheckedText,
+             modifier = Modifier
+-                .fillMaxWidth()
+-                .padding(end = SettingsDimension.itemPaddingEnd),
++                .fillMaxWidth(),
+             style = MaterialTheme.typography.bodyMedium,
+-            textAlign = TextAlign.End,
++            color = MaterialTheme.colorScheme.onSurfaceVariant,
++            textAlign = TextAlign.Center,
+         )
+     }
+ }
+@@ -131,14 +137,14 @@ private fun CheckForUpdatesButton(
+     onClick: () -> Unit,
+     modifier: Modifier = Modifier,
+ ) {
+-    FilledTonalButton(
++    Button(
+         onClick = onClick,
+-        modifier = modifier.fillMaxWidth(),
+-        colors = ButtonDefaults.filledTonalButtonColors(
+-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+-        ),
++        modifier = modifier.height(56.dp),
++        contentPadding = PaddingValues(horizontal = 28.dp),
+     ) {
+-        Text(text = stringResource(R.string.check_for_updates))
++        Icon(imageVector = Icons.Rounded.Refresh, contentDescription = null)
++        Spacer(modifier = Modifier.width(10.dp))
++        Text(text = stringResource(R.string.check_for_updates), style = MaterialTheme.typography.titleMedium)
+     }
+ }
+ 
+diff --git a/app/src/main/res/drawable/blueos_logo.xml b/app/src/main/res/drawable/blueos_logo.xml
+new file mode 100644
+index 0000000..39e5258
+--- /dev/null
++++ b/app/src/main/res/drawable/blueos_logo.xml
+@@ -0,0 +1,17 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-FileCopyrightText: BlueOS
++     SPDX-License-Identifier: Apache-2.0
++     BlueOS wordmark with its halo, one colour: tinted where it is drawn. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="131.69dp"
++    android:height="57.49dp"
++    android:viewportWidth="131.69"
++    android:viewportHeight="57.49">
++    <group android:translateX="-40.99" android:translateY="-8.95">
++        <path android:fillColor="#FFFFFFFF" android:pathData="M46.98 64V59.56H54.32Q56.29 59.56 57.39 58.37Q58.49 57.17 58.49 55.52Q58.49 54.41 58 53.48Q57.5 52.56 56.56 52.02Q55.63 51.48 54.32 51.48H46.98V47.1H53.72Q55.39 47.1 56.41 46.25Q57.43 45.4 57.43 43.71Q57.43 42.02 56.41 41.17Q55.39 40.32 53.72 40.32H46.98V35.88H54.37Q57.15 35.88 59.05 36.91Q60.94 37.93 61.9 39.58Q62.86 41.24 62.86 43.2Q62.86 45.61 61.41 47.35Q59.95 49.09 57.14 49.94L57.39 48.17Q60.5 49.05 62.21 51.07Q63.92 53.09 63.92 55.93Q63.92 58.17 62.82 60Q61.71 61.82 59.61 62.91Q57.51 64 54.52 64ZM42.99 64V35.88H48.4V64ZM67.66 64V35.08H72.92V64ZM85.79 64.42Q83.25 64.42 81.27 63.33Q79.28 62.24 78.17 60.32Q77.05 58.4 77.05 55.89V44.68H82.31V55.76Q82.31 56.96 82.72 57.81Q83.13 58.67 83.92 59.12Q84.71 59.58 85.8 59.58Q87.44 59.58 88.35 58.58Q89.26 57.58 89.26 55.76V44.68H94.52V55.89Q94.52 58.43 93.41 60.35Q92.3 62.27 90.33 63.34Q88.37 64.42 85.79 64.42ZM107.91 64.42Q104.89 64.42 102.52 63.12Q100.14 61.82 98.77 59.52Q97.4 57.23 97.4 54.34Q97.4 51.46 98.75 49.19Q100.09 46.91 102.41 45.58Q104.72 44.26 107.57 44.26Q110.35 44.26 112.49 45.5Q114.62 46.75 115.84 48.93Q117.06 51.11 117.06 53.9Q117.06 54.41 117 54.95Q116.94 55.49 116.8 56.16L100.54 56.19V52.29L114.36 52.26L112.22 53.87Q112.16 52.15 111.62 51Q111.07 49.84 110.06 49.23Q109.04 48.62 107.55 48.62Q105.99 48.62 104.84 49.31Q103.69 50 103.07 51.25Q102.44 52.51 102.44 54.26Q102.44 56.02 103.11 57.31Q103.77 58.61 105 59.3Q106.23 60 107.88 60Q109.34 60 110.55 59.5Q111.76 58.99 112.64 57.99L115.72 61.09Q114.3 62.74 112.28 63.58Q110.26 64.42 107.91 64.42Z"/>
++        <path android:fillColor="#FFFFFFFF" android:pathData="M134.05 64.44Q130.96 64.44 128.31 63.32Q125.65 62.2 123.66 60.22Q121.66 58.23 120.55 55.58Q119.43 52.94 119.43 49.9Q119.43 46.85 120.54 44.23Q121.65 41.61 123.62 39.62Q125.6 37.64 128.24 36.54Q130.88 35.44 133.97 35.44Q137.06 35.44 139.7 36.54Q142.34 37.64 144.33 39.62Q146.32 41.61 147.43 44.25Q148.54 46.89 148.54 49.94Q148.54 52.98 147.43 55.62Q146.32 58.26 144.34 60.23Q142.37 62.21 139.74 63.33Q137.1 64.44 134.05 64.44ZM133.97 59.38Q136.66 59.38 138.68 58.18Q140.69 56.98 141.82 54.84Q142.96 52.71 142.96 49.9Q142.96 47.81 142.31 46.09Q141.66 44.37 140.46 43.11Q139.26 41.85 137.62 41.17Q135.98 40.5 133.97 40.5Q131.31 40.5 129.3 41.68Q127.28 42.86 126.15 44.98Q125.01 47.09 125.01 49.9Q125.01 52 125.66 53.75Q126.31 55.51 127.5 56.75Q128.68 58 130.34 58.69Q131.99 59.38 133.97 59.38ZM160.34 64.42Q156.94 64.42 154.52 63.26Q152.11 62.09 150.16 59.77L153.75 56.18Q155.01 57.81 156.64 58.71Q158.27 59.61 160.62 59.61Q162.77 59.61 164.01 58.77Q165.26 57.92 165.26 56.44Q165.26 55.17 164.54 54.37Q163.82 53.56 162.64 53.01Q161.46 52.46 160.04 52Q158.62 51.53 157.2 50.92Q155.79 50.32 154.61 49.41Q153.43 48.51 152.71 47.09Q151.99 45.68 151.99 43.53Q151.99 40.98 153.23 39.18Q154.48 37.37 156.64 36.42Q158.8 35.46 161.53 35.46Q164.4 35.46 166.72 36.53Q169.04 37.59 170.51 39.32L166.91 42.91Q165.68 41.57 164.38 40.92Q163.07 40.27 161.42 40.27Q159.55 40.27 158.48 41Q157.41 41.73 157.41 43.07Q157.41 44.24 158.13 44.96Q158.85 45.68 160.03 46.2Q161.21 46.71 162.63 47.19Q164.05 47.67 165.46 48.28Q166.88 48.9 168.06 49.86Q169.24 50.82 169.96 52.31Q170.68 53.8 170.68 56.02Q170.68 59.93 167.91 62.17Q165.14 64.42 160.34 64.42Z"/>
++        <group android:rotation="-10" android:pivotX="133.99" android:pivotY="18.44">
++            <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.5" android:pathData="M116.99,18.44a17.0,5.0 0 1,0 34.0,0a17.0,5.0 0 1,0 -34.0,0"/>
++        </group>
++    </group>
++</vector>
+diff --git a/app/src/main/res/values-ru/blueos_strings.xml b/app/src/main/res/values-ru/blueos_strings.xml
+new file mode 100644
+index 0000000..c6a9a20
+--- /dev/null
++++ b/app/src/main/res/values-ru/blueos_strings.xml
+@@ -0,0 +1,28 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-FileCopyrightText: BlueOS
++     SPDX-License-Identifier: Apache-2.0
++     BlueOS 0.9: the header's labels and what Arona / Plana says on the system update page
++     (mockups/blueos-0.9-updater.html). -->
++<resources>
++    <string name="blueos_hdr_android">Android</string>
++    <string name="blueos_hdr_build">Сборка</string>
++    <string name="blueos_hdr_security">Безопасность</string>
++    <string name="blueos_name_arona">Арона</string>
++    <string name="blueos_name_plana">Плана</string>
++    <string name="blueos_a_checking">Сейчас посмотрю, нет ли чего-нибудь нового…</string>
++    <string name="blueos_a_none">У вас самая новая версия, Сэнсэй!</string>
++    <string name="blueos_a_available">Сэнсэй! Вышла новая версия BlueOS!</string>
++    <string name="blueos_a_download">Загружаю… А вы пока занимайтесь своими делами!</string>
++    <string name="blueos_a_install">Устанавливаю! Телефоном можно пользоваться.</string>
++    <string name="blueos_a_ready">Готово! Перезапустим телефон?</string>
++    <string name="blueos_a_failed">Ой… Установить не получилось. Попробуем ещё раз?</string>
++    <string name="blueos_a_error">Не получилось связаться… Проверьте интернет, Сэнсэй.</string>
++    <string name="blueos_p_checking">Проверяю наличие обновлений.</string>
++    <string name="blueos_p_none">Установлена последняя версия.</string>
++    <string name="blueos_p_available">Доступна новая версия. Рекомендую установить.</string>
++    <string name="blueos_p_download">Загрузка. Телефоном можно пользоваться.</string>
++    <string name="blueos_p_install">Установка. Это займёт несколько минут.</string>
++    <string name="blueos_p_ready">Установка завершена. Нужен перезапуск.</string>
++    <string name="blueos_p_failed">Ошибка установки. Повторите попытку.</string>
++    <string name="blueos_p_error">Нет связи с сервером. Проверьте интернет.</string>
++</resources>
+diff --git a/app/src/main/res/values-ru/strings.xml b/app/src/main/res/values-ru/strings.xml
+index f40f688..c8a9fee 100644
+--- a/app/src/main/res/values-ru/strings.xml
++++ b/app/src/main/res/values-ru/strings.xml
+@@ -58,7 +58,7 @@
+     <string name="menu_stream_updates_summary">Установка обновлений во время загрузки. Отключите, чтобы сохранить пакеты обновлений для экспорта.</string>
+     <string name="menu_delete_update">Удалить</string>
+     <string name="menu_export_update">Экспорт обновлений</string>
+-    <string name="menu_view_downloads">Просмотреть <xliff:g id="brand_name" example="LineageOS">%1$s</xliff:g> в загрузках</string>
++    <string name="menu_view_downloads">Просмотреть <xliff:g id="brand_name" example="BlueOS">%1$s</xliff:g> в загрузках</string>
+     <string name="menu_metered_network_warning">Предупреждение о сети с тарификацией</string>
+     <string name="menu_metered_network_warning_summary">Предупреждать перед загрузкой через мобильную сеть</string>
+     <string name="menu_ab_perf_mode">Приоритет процесса обновления</string>
+@@ -81,13 +81,13 @@
+     <string name="found_bug">Нашли ошибку? Сообщите об этом с помощью нашего руководства по исправлению ошибок:</string>
+     <string name="updates_zero_state_title">Обновления отсутствуют</string>
+     <string name="updates_zero_state_description">Новые сборки для этого устройства будут появляться здесь, когда они станут доступны.</string>
+-    <string name="list_build_version">LineageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">LineageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">BlueOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">BlueOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_update_size">Размер обновления: <xliff:g id="size" example="1.34 GB">%1$s</xliff:g></string>
+     <string name="list_security_update">Обновление безопасности: <xliff:g id="date" example="Jan 2026">%1$s</xliff:g></string>
+     <string name="list_major_android_upgrade">Большое обновление Android</string>
+     <string name="list_full_install">Полная установка: можно безопасно устанавливать поверх любой предыдущей сборки</string>
+-    <string name="list_major_upgrade_recovery_install">Крупные обновления версии <xliff:g id="brand_name" example="LineageOS">%1$s</xliff:g> необходимо устанавливать вручную. Для продолжения обратитесь к руководству по вашему устройству.</string>
++    <string name="list_major_upgrade_recovery_install">Крупные обновления версии <xliff:g id="brand_name" example="BlueOS">%1$s</xliff:g> необходимо устанавливать вручную. Для продолжения обратитесь к руководству по вашему устройству.</string>
+     <string name="list_downgrade_blocked">Эта сборка старше установленной системы, поэтому ее установка невозможна.</string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> из <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> из <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+diff --git a/app/src/main/res/values/blueos_strings.xml b/app/src/main/res/values/blueos_strings.xml
+new file mode 100644
+index 0000000..c25f8d6
+--- /dev/null
++++ b/app/src/main/res/values/blueos_strings.xml
+@@ -0,0 +1,28 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-FileCopyrightText: BlueOS
++     SPDX-License-Identifier: Apache-2.0
++     BlueOS 0.9: the header's labels and what Arona / Plana says on the system update page
++     (mockups/blueos-0.9-updater.html). -->
++<resources>
++    <string name="blueos_hdr_android">Android</string>
++    <string name="blueos_hdr_build">Build</string>
++    <string name="blueos_hdr_security">Security</string>
++    <string name="blueos_name_arona">Arona</string>
++    <string name="blueos_name_plana">Plana</string>
++    <string name="blueos_a_checking">Let me see if there\'s anything new…</string>
++    <string name="blueos_a_none">You have the newest version, Sensei!</string>
++    <string name="blueos_a_available">Sensei! A new version of BlueOS is out!</string>
++    <string name="blueos_a_download">Downloading… Go on with your work meanwhile!</string>
++    <string name="blueos_a_install">Installing! You can keep using the phone.</string>
++    <string name="blueos_a_ready">Done! Shall we restart the phone?</string>
++    <string name="blueos_a_failed">Oh… The install didn\'t work. Shall we try again?</string>
++    <string name="blueos_a_error">I couldn\'t get through… Please check the internet, Sensei.</string>
++    <string name="blueos_p_checking">Checking for updates.</string>
++    <string name="blueos_p_none">The latest version is installed.</string>
++    <string name="blueos_p_available">A new version is available. I recommend installing it.</string>
++    <string name="blueos_p_download">Downloading. You can use the phone meanwhile.</string>
++    <string name="blueos_p_install">Installing. This takes a few minutes.</string>
++    <string name="blueos_p_ready">Installed. A restart is needed.</string>
++    <string name="blueos_p_failed">The install failed. Please try again.</string>
++    <string name="blueos_p_error">No connection to the server. Check the internet.</string>
++</resources>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index df56e15..312805d 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -16,7 +16,7 @@
+ 
+     <!-- Directory where the downloads will be exported to.
+          The path is relative to the root of the external storage.-->
+-    <string name="export_path" translatable="false">LineageOS updates/</string>
++    <string name="export_path" translatable="false">BlueOS updates/</string>
+ 
+     <!--
+         Optional placeholders replaced at runtime:
+@@ -91,8 +91,8 @@
+     <string name="menu_stream_updates_summary">Install updates while downloading. Disable to save update packages for export.</string>
+     <string name="menu_delete_update">Delete</string>
+     <string name="menu_export_update">Export update</string>
+-    <string name="menu_changelog_url" translatable="false">https://download.lineageos.org/<xliff:g id="device_name">%1$s</xliff:g>/changes</string>
+-    <string name="menu_view_downloads">View on <xliff:g id="brand_name" example="LineageOS">%1$s</xliff:g> Downloads</string>
++    <string name="menu_changelog_url" translatable="false">https://github.com/GDmio/BlueOS/releases<xliff:g id="device_name">%1$.0s</xliff:g></string>
++    <string name="menu_view_downloads">View on <xliff:g id="brand_name" example="BlueOS">%1$s</xliff:g> Downloads</string>
+     <string name="menu_metered_network_warning">Metered network warning</string>
+     <string name="menu_metered_network_warning_summary">Warn before downloading over mobile data</string>
+     <string name="menu_ab_perf_mode">Prioritize update process</string>
+@@ -112,13 +112,13 @@
+     <string name="header_android_version">Android <xliff:g id="version" example="16">%1$s</xliff:g></string>
+ 
+     <!-- Banner -->
+-    <string name="brand_name" translatable="false">LineageOS</string>
+-    <string name="header_build_version" translatable="false">LineageOS <xliff:g id="version" example="23.2">%1$s</xliff:g></string>
++    <string name="brand_name" translatable="false">BlueOS</string>
++    <string name="header_build_version" translatable="false">BlueOS <xliff:g id="version" example="23.2">%1$s</xliff:g></string>
+     <string name="build_date">Build date</string>
+     <string name="security_update">Security update</string>
+     <string name="show_changelog">Recent changes</string>
+     <string name="report_issues">Report issues</string>
+-    <string name="report_issue_url" translatable="false">https://wiki.lineageos.org/how-to/bugreport/</string>
++    <string name="report_issue_url" translatable="false">https://github.com/GDmio/BlueOS/issues</string>
+     <string name="header_review_updates">Review updates and recent changes on</string>
+     <string name="header_download_url" translatable="false">download.lineageos.org</string>
+     <string name="found_bug">Found a bug? Report it with our bug report guide:</string>
+@@ -126,13 +126,13 @@
+     <string name="updates_zero_state_title">No updates available</string>
+     <string name="updates_zero_state_description">New builds for this device will appear here when available.</string>
+ 
+-    <string name="list_build_version">LineageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">LineageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">BlueOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">BlueOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_update_size">Update size: <xliff:g id="size" example="1.34 GB">%1$s</xliff:g></string>
+     <string name="list_security_update">Security update: <xliff:g id="date" example="Jan 2026">%1$s</xliff:g></string>
+     <string name="list_major_android_upgrade">Major Android upgrade</string>
+     <string name="list_full_install">Full install: Safe to install over any previous build</string>
+-    <string name="list_major_upgrade_recovery_install">Major <xliff:g id="brand_name" example="LineageOS">%1$s</xliff:g> version upgrades must be installed manually. Refer to your device\'s guide to continue.</string>
++    <string name="list_major_upgrade_recovery_install">Major <xliff:g id="brand_name" example="BlueOS">%1$s</xliff:g> version upgrades must be installed manually. Refer to your device\'s guide to continue.</string>
+     <string name="list_downgrade_blocked">This build is older than the installed system and cannot be applied.</string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>

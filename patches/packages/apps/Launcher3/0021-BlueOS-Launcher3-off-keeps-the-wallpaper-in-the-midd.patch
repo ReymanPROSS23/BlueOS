@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Thu, 12 Nov 2026 23:24:30 +0700
-Subject: [PATCH 21/23] =?UTF-8?q?BlueOS:=20Launcher3:=20=C2=AB=D0=9F=D1=80?=
+Subject: [PATCH 21/25] =?UTF-8?q?BlueOS:=20Launcher3:=20=C2=AB=D0=9F=D1=80?=
  =?UTF-8?q?=D0=BE=D0=BA=D1=80=D1=83=D1=82=D0=BA=D0=B0=20=D0=BE=D0=B1=D0=BE?=
  =?UTF-8?q?=D0=B5=D0=B2=C2=BB=20off=20keeps=20the=20wallpaper=20in=20the?=
  =?UTF-8?q?=20middle;=20jelly=20touches=20from=20the=20whole=20home=20scre?=

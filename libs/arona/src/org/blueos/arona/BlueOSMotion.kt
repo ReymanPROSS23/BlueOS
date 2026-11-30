@@ -1,10 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
+ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
  * SPDX-License-Identifier: Apache-2.0
  *
  * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
  * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
- * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
+ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
  */
 
 package org.blueos.arona
@@ -338,6 +338,39 @@ object BlueOSBeat {
  */
 object BlueOSOnScreen {
     private val loc = IntArray(2)
+    private var lastIdleBucket = -1L
+    private var lastIdleFrameNs = 0L
+
+    /**
+     * Phase-locked ~30 fps idle gate shared by all home-screen animations so they invalidate on
+     * the exact same VSync (aligned across processes via frameTimeNanos / 33_333_333L).
+     */
+    @JvmStatic
+    fun phaseBucket30(frameTimeNanos: Long): Long = ((frameTimeNanos + 8_333_333L) / 16_666_667L) ushr 1
+
+    @JvmStatic
+    fun phaseBucket15(frameTimeNanos: Long): Long = phaseBucket30(frameTimeNanos) ushr 1
+
+    @JvmStatic
+    fun idleTick(frameTimeNanos: Long): Boolean {
+        val bucket = phaseBucket30(frameTimeNanos)
+        if (bucket == lastIdleBucket) return false
+        lastIdleBucket = bucket
+        return true
+    }
+
+    /** True for every caller within the same VSync as the latest [idleTick] trigger. */
+    @JvmStatic
+    fun idleFrame(frameTimeNanos: Long): Boolean {
+        if (frameTimeNanos == lastIdleFrameNs) return true
+        val bucket = phaseBucket30(frameTimeNanos)
+        if (bucket != lastIdleBucket) {
+            lastIdleBucket = bucket
+            lastIdleFrameNs = frameTimeNanos
+            return true
+        }
+        return false
+    }
 
     @JvmStatic
     fun visible(v: android.view.View): Boolean {

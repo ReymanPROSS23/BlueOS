@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Tue, 27 Oct 2026 12:31:22 +0100
-Subject: [PATCH 2/3] BlueOS: iconloaderlib: 0.7.2 icon plate transparency
+Subject: [PATCH 2/4] BlueOS: iconloaderlib: 0.7.2 icon plate transparency
  (blueos_icon_transparency)
 
 Change-Id: I3903bfd3b7bdaad0e5373bbf0172b8d9b57f66d3

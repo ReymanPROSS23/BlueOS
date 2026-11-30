@@ -1,10 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
+ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
  * SPDX-License-Identifier: Apache-2.0
  *
  * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
  * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
- * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
+ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
  */
 
 package org.blueos.arona
@@ -27,6 +27,12 @@ object BlueOSSettings {
     const val ARONA_CUSTOM = "blueos_arona_custom"           // "cx;top;h" as fractions of the screen
     const val ARONA_LOOK = "blueos_arona_look"
     const val ARONA_PAT = "blueos_arona_pat"
+    const val CHARACTER_VOLUME_MODE = "blueos_character_volume_mode"
+    const val CHARACTER_VOLUME = "blueos_character_volume"
+    const val CHARACTER_VOLUME_RING = 0
+    const val CHARACTER_VOLUME_PANEL = 1
+    const val CHARACTER_VOLUME_SETTINGS = 2
+
     const val ARONA_VOICE = "blueos_arona_voice"             // 0 voice, 1 emotion SFX, 2 silent
     const val ARONA_TEXT = "blueos_arona_text"
     const val ARONA_LANG = "blueos_arona_lang"               // "ru", "en", "ja"
@@ -39,6 +45,10 @@ object BlueOSSettings {
     const val CHARACTER = "blueos_character"                 // 0.7.2: 0 Arona, 1 Plana (lock screen and widget)
     const val ARONA_DESK = "blueos_arona_desk"               // 0.7.2: in the widget she sits on a desk when left alone
     const val ARONA_DESK_VOICE = "blueos_arona_desk_voice"   // 0.7.2: …and hums out loud then (0 = a chip only)
+    // 0.9: she reacts to the phone (each its own switch): the charger plugged in, the battery full, the battery low
+    const val ARONA_REACT_CHARGE = "blueos_arona_react_charge"
+    const val ARONA_REACT_FULL = "blueos_arona_react_full"
+    const val ARONA_REACT_LOW = "blueos_arona_react_low"
     const val ARONA_LOBBY_NOTIFS = "blueos_arona_lobby_notifs" // 0.8: lobby + notifications: 0 as usual, 1 hidden,
                                                              // 2 a tap decides who's in front (her / the notifications)
 
@@ -87,9 +97,22 @@ object BlueOSSettings {
     const val WIDGET_MATERIAL = "blueos_widget_material"     // 0 matte, 1 glass, 2 solid, 3 outline, 4 accent
     const val ICON_MATERIAL = "blueos_icon_material"         // -1 like widgets, else as above (0 = solid plate)
     const val ICON_ROUNDNESS = "blueos_icon_roundness"       // 0 square … 100 circle
+    const val ICON_SHAPE_CUSTOM = "blueos_icon_shape_custom" // 0 system shape, 1 custom roundness override
     const val WIDGET_BLUR = "blueos_widget_blur"             // 0…100: blur of the wallpaper under the widget cards
     const val WIDGET_TRANSPARENCY = "blueos_widget_transparency" // 0…100 (0.6), every material but solid since 0.7.2
     const val ICON_TRANSPARENCY = "blueos_icon_transparency" // 0.7.2: 0…100, the icon plates
+    const val ICON_BLUR = "blueos_icon_blur"                 // 1.1: 0 off, 1 wallpaper blur behind icon plates
+    const val ICON_STROKE = "blueos_icon_stroke"             // 1.1: 0 off, 1 contour on icon plates
+    const val FOLDER_MATERIAL = "blueos_folder_material"     // 1.1: -2 like widgets, -1 like icons, 0..4 own material
+    const val FOLDER_TRANSPARENCY = "blueos_folder_transparency" // 1.1: 0..100 folder plate transparency
+    const val FOLDER_BLUR = "blueos_folder_blur"             // 1.1: 0 off, 1 wallpaper blur behind folders
+    const val FOLDER_STROKE = "blueos_folder_stroke"         // 1.1: 0 off, 1 contour on folder plates
+    const val FOLDER_SHAPE_CUSTOM = "blueos_folder_shape_custom" // 1.1: 0 follow icons, 1 custom roundness
+    const val FOLDER_ROUNDNESS = "blueos_folder_roundness"   // 1.1: 0 square .. 100 circle
+    const val FOLDER_OPEN_STYLE = "blueos_folder_open_style" // 1.1: 0 system, 1 match folder material + blur
+    const val POPUP_WIDGET_STYLE = "blueos_popup_widget_style"
+    const val VOLUME_DIALOG_WIDGET_STYLE = "blueos_volume_dialog_widget_style"
+    const val VOLUME_MIXER_WIDGET_STYLE = "blueos_volume_mixer_widget_style"
     const val LIVE_WIDGETS = "blueos_live_widgets"
     const val LIVE_SAVER = "blueos_live_saver"
     const val SUMMARY_CARD = "blueos_summary_card"
@@ -121,6 +144,15 @@ object BlueOSSettings {
     // 0.8: live weather on the wallpaper (SystemUI ImageWallpaper): on/off and how strong, 10…100 %
     const val WALL_WEATHER = "blueos_wall_weather"
     const val WALL_WEATHER_STR = "blueos_wall_weather_str"
+    // 1.1: optional color roles for live weather effects (-1 natural default, 0 white, 2 accent, 3 second, 4 third, 5 custom + _own)
+    const val WALL_WX_COLOR_CLOUDS = "blueos_wall_wx_color_clouds"
+    const val WALL_WX_COLOR_SUN = "blueos_wall_wx_color_sun"
+    const val WALL_WX_COLOR_RAIN = "blueos_wall_wx_color_rain"
+    const val WALL_WX_COLOR_SNOW = "blueos_wall_wx_color_snow"
+    @JvmField val WALL_WX_COLOR_KEYS = listOf(
+        WALL_WX_COLOR_CLOUDS, WALL_WX_COLOR_SUN, WALL_WX_COLOR_RAIN, WALL_WX_COLOR_SNOW,
+    )
+    @JvmField val WALL_WX_COLOR_ALL_KEYS = WALL_WX_COLOR_KEYS + WALL_WX_COLOR_KEYS.map { it + COLOR_OWN }
     // 0.8: the live equalizer on the wallpaper itself, not a widget (SystemUI, the wallpaper draws it under the widgets)
     const val WALL_EQ = "blueos_wall_eq"                     // 0 off, 1 home screen, 2 lock screen, 3 both
     const val WALL_EQ_STYLE = "blueos_wall_eq_style"         // 0 bars along the bottom, 1 a wave along the bottom, 2 a glow from below
@@ -161,7 +193,7 @@ object BlueOSSettings {
     const val LOBBY_ZOOM = "blueos_lobby_zoom"               // 100…180 %
     const val LOBBY_PAN = "blueos_lobby_pan"                 // -100…100: which part of the scene is in the frame
     const val LOBBY_TILT = "blueos_lobby_tilt"               // 1: tilting the phone shifts the frame (up to 12 %)
-    const val LOBBY_SOUND = "blueos_lobby_sound"             // 0 off, 1 her voice, 2 voice and music (ringer NORMAL only)
+    const val LOBBY_SOUND = "blueos_lobby_sound"             // 0 off, 1 her voice, 2 voice and music
     const val LOBBY_FPS = "blueos_lobby_fps"                 // 60 / 30
     /** 0: the fingerprint sensor sleeps while the lobby is open (a touch there is hers); 1: it unlocks from the lobby */
     const val LOBBY_FP_UNLOCK = "blueos_lobby_fp_unlock"
@@ -177,12 +209,72 @@ object BlueOSSettings {
     @JvmField val CHIBI_KEYS = listOf(CHIBI_ON, CHIBI_WALK, CHIBI_SIT, CHIBI_PAT, CHIBI_ACTS, CHIBI_SIZE, CHIBI_LIGHT,
         CHIBI_FPS, CHIBI_SIT_DEPTH, CHIBI_SHOWN, CHIBI_SOUND, CHIBI_TALK, CHIBI_STAY, CHIBI_LANG, CHIBI_TOSS, BUBBLE_FOLLOW)
 
+    // 1.0: Dynamic Island, Fingerprint icon, Boot finale, Smooth transitions, Side panel, Floating windows, 3-action Back
+    const val ISLAND_ON = "blueos_island_on"
+    const val ISLAND_MUSIC = "blueos_island_music"
+    const val ISLAND_TIMER = "blueos_island_timer"
+    const val ISLAND_RECORD = "blueos_island_record"
+    const val ISLAND_CALL = "blueos_island_call"
+    const val ISLAND_LOCK = "blueos_island_lock"
+    const val ISLAND_SHADE = "blueos_island_shade"                 // 0 hide in shade, 1 shift header below, 2 full QS only
+    const val ISLAND_STYLE = "blueos_island_style"                 // 0 follow widgets, 1 OLED black, 2 custom, 3 dynamic screen
+    const val ISLAND_MATERIAL = "blueos_island_material"           // 0 matte, 1 glass, 2 solid, 3 outline, 4 accent
+    const val ISLAND_TRANSPARENCY = "blueos_island_transparency"   // 0..100
+    const val ISLAND_BLUR = "blueos_island_blur"                   // 0..100
+    const val ISLAND_BG_COLOR = "blueos_island_bg_color"           // 0 theme, 1 black, 2 palette dark, 3 custom
+    const val ISLAND_ACCENT_ROLE = "blueos_island_accent_role"     // 0 accent, 1 second, 2 third, 3 text/white, 4 custom
+    const val ISLAND_BORDER = "blueos_island_border"               // 0 auto, 1 always, 2 none
+    const val ISLAND_EQ_STYLE = "blueos_island_eq_style"           // 0 bars, 1 wave, 2 mirror, 3 pulse, 4 marquee, 5 minimal
+    const val ISLAND_DISMISS = "blueos_island_dismiss"             // 0 off, 1 close button, 2 long-press, 3 swipe up, 4 double-tap, 5 button + long-press
+    const val ISLAND_DISMISS_OFF = 0
+    const val ISLAND_DISMISS_BUTTON = 1
+    const val ISLAND_DISMISS_LONG_PRESS = 2
+    const val ISLAND_DISMISS_SWIPE_UP = 3
+    const val ISLAND_DISMISS_DOUBLE_TAP = 4
+    const val ISLAND_DISMISS_BUTTON_AND_HOLD = 5
+    const val ISLAND_LANDSCAPE = "blueos_island_landscape"         // 0 rotate with screen, 1 pin to camera cutout, 2 hide in landscape
+    const val ISLAND_LANDSCAPE_AUTOHIDE = "blueos_island_landscape_autohide" // 0 always show, 1 auto-hide after 4s in landscape
+    const val ISLAND_HIDE_LOBBY = "blueos_island_hide_lobby"       // 0 show in lobby, 1 hide in Memorial Lobby
+    const val ISLAND_DYNAMIC_HOME_WIDGET = "blueos_island_dynamic_home_widget" // 1: use widget material on Home screen in dynamic mode
+    const val ISLAND_MUSIC_ART_COLOR = "blueos_island_music_art_color" // 1: tint island background & accent from album art when playing music
+    const val FP_ICON_STYLE = "blueos_fp_icon_style"             // 0 system, 1 halo, 2 tongue
+    const val BOOT_FINALE = "blueos_boot_finale"                 // 0 system, 1 Arona, 2 Plana
+    const val APP_TRANSITION_STYLE = "blueos_app_transition_style" // 0 system, 1 smooth
+    const val SIDEBAR_ON = "blueos_sidebar_on"
+    const val SIDEBAR_SIDE = "blueos_sidebar_side"               // 0 right, 1 left
+    const val SIDEBAR_APPS = "blueos_sidebar_apps"               // comma-separated ComponentName/userId
+    const val SIDEBAR_Y = "blueos_sidebar_y"                     // 0..1000 screen height permille, default 420
+    const val SIDEBAR_STYLE = "blueos_sidebar_style"             // 0 dynamic screen, 1 follow theme
+    const val SIDEBAR_DYNAMIC_HOME_WIDGET = "blueos_sidebar_dynamic_home_widget" // 1: use theme/widget style on Home screen
+    const val FLOATING_WINDOWS = "blueos_floating_windows"
+    const val BACK_FAN_ON = "blueos_back_fan_on"
+    const val BACK_FAN_TOP = "blueos_back_fan_top"
+    const val BACK_FAN_MID = "blueos_back_fan_mid"
+    const val BACK_FAN_BOT = "blueos_back_fan_bot"
+    const val BACK_FAN_STYLE = "blueos_back_fan_style"           // 0 dynamic screen, 1 follow theme
+    const val BACK_FAN_DYNAMIC_HOME_WIDGET = "blueos_back_fan_dynamic_home_widget" // 1: use widget style on Home screen
+
+    @JvmStatic fun str(cr: ContentResolver, key: String, def: String): String =
+        Settings.Secure.getString(cr, key)?.takeIf { it.isNotEmpty() } ?: def
+
     /** 0.8: the wallpaper blur of [key] in px (0 = none) — the same scale as «Размытие под виджетами». */
     @JvmStatic fun wallBlurPx(c: android.content.Context, key: String): Int =
         (int(c.contentResolver, key).coerceIn(0, 100) / 100f * 50f * c.resources.displayMetrics.density).toInt()
 
     /** 0.8: the wallpaper dimming of [key], 0…0.8 alpha of black. */
     @JvmStatic fun wallDim(cr: ContentResolver, key: String): Float = int(cr, key).coerceIn(0, 80) / 100f
+
+    /** 1.0: true only when the user explicitly chose custom icon roundness (or upgraded from 0.9 with < 100). */
+    @JvmStatic fun isIconShapeCustom(cr: ContentResolver): Boolean {
+        return when (Settings.Secure.getString(cr, ICON_SHAPE_CUSTOM)) {
+            "1" -> true
+            "0" -> false
+            else -> {
+                val raw = Settings.Secure.getString(cr, ICON_ROUNDNESS) ?: return false
+                (raw.toIntOrNull() ?: 100) < 100
+            }
+        }
+    }
 
     // 0.8 «Цвета» (Обои и стиль): a ROLE per element, resolved by BlueOSColorRoles (roles: 0 text, 1 tint,
     // 2 accent, 3 second, 4 third palette colour, 5 custom)
@@ -199,18 +291,31 @@ object BlueOSSettings {
     const val COLOR_AOD_BRIGHT = "blueos_color_aod_bright"   // 25…100 %
     const val COLOR_AOD_ARONA = "blueos_color_aod_arona"     // 0 outline, 1 faint fill, 2 hidden
     const val COLOR_HOME_ACCENT = "blueos_color_home_accent" // the widgets' one accent: accent / second / third / custom
-    const val COLOR_ICONS = "blueos_color_icons"             // the icons' glyph: accent / text / second / third
+    const val COLOR_WIDGET_BG = "blueos_color_widget_bg"     // 0 auto (theme/wallpaper), 1 accent tint, 2 dark, 3 light, 5 custom
+    const val COLOR_WIDGET_CLOCK_HOURS = "blueos_color_widget_clock_hours"     // -1 auto (text), 0 white, 2 widget accent, 3 second, 4 third, 5 custom
+    const val COLOR_WIDGET_CLOCK_MINUTES = "blueos_color_widget_clock_minutes" // -1 widget accent, -2 same as hours, 0 white, 3 second, 4 third, 5 custom
+    const val COLOR_WIDGET_CLOCK_HALO = "blueos_color_widget_clock_halo"       // -1 same as minutes, 2 widget accent, 0 white, 3 second, 4 third, 5 custom
+    const val COLOR_ICONS = "blueos_color_icons"             // the icons' glyph: accent / text / second / third / custom
     const val COLOR_LABELS = "blueos_color_labels"           // 0 by the wallpaper (dark on light ones), 1 always white, 2 pill
-    const val COLOR_EQ = "blueos_color_eq"                   // 0 accent, 1 accent → third, 2 like text
+    const val COLOR_EQ = "blueos_color_eq"                   // 0 widget accent, 1 third, 2 like text, 5 custom
     const val COLOR_CUSTOM = "blueos_color_custom"           // ARGB of «Свой цвет»
     const val COLOR_OWN = "_own"                             // 0.8.1: key + this = that element's own «Свой цвет» (unset: the shared one)
     const val LOCK_CLOCK_SIZE = "blueos_lock_clock_size"     // 0.8.1: 70…140 %, the digits of the lock screen's clock
     const val LOCK_CLOCK_SIZE_MIN = 70
     const val LOCK_CLOCK_SIZE_MAX = 140
     private val LOCK_ROLE_KEYS = listOf(COLOR_LOCK_DIGITS, COLOR_LOCK_MINUTES, COLOR_LOCK_HALO, COLOR_GLOW, COLOR_LOCK_SENSEI, COLOR_LOCK_TEXT, COLOR_LOCK_WEATHER)
-    @JvmField val COLOR_KEYS = listOf(COLOR_PROTECT, COLOR_PROTECT_STR, COLOR_LOCK_DIGITS, COLOR_LOCK_MINUTES, COLOR_LOCK_HALO, COLOR_LOCK_SENSEI, COLOR_LOCK_TEXT,
-        COLOR_LOCK_WEATHER, COLOR_GLOW, COLOR_AOD, COLOR_AOD_BRIGHT, COLOR_AOD_ARONA, COLOR_HOME_ACCENT, COLOR_ICONS,
-        COLOR_LABELS, COLOR_EQ, COLOR_CUSTOM) + LOCK_ROLE_KEYS.map { it + COLOR_OWN }
+    @JvmField val WIDGET_COLOR_KEYS = listOf(
+        COLOR_HOME_ACCENT, COLOR_WIDGET_BG,
+        COLOR_WIDGET_CLOCK_HOURS, COLOR_WIDGET_CLOCK_MINUTES, COLOR_WIDGET_CLOCK_HALO,
+        COLOR_ICONS, COLOR_EQ,
+    )
+    @JvmField val WIDGET_COLOR_ALL_KEYS = WIDGET_COLOR_KEYS + WIDGET_COLOR_KEYS.map { it + COLOR_OWN } + listOf(COLOR_CUSTOM)
+    @JvmField val COLOR_KEYS = (listOf(COLOR_PROTECT, COLOR_PROTECT_STR, COLOR_LOCK_DIGITS, COLOR_LOCK_MINUTES, COLOR_LOCK_HALO, COLOR_LOCK_SENSEI, COLOR_LOCK_TEXT,
+        COLOR_LOCK_WEATHER, COLOR_GLOW, COLOR_AOD, COLOR_AOD_BRIGHT, COLOR_AOD_ARONA, COLOR_HOME_ACCENT, COLOR_WIDGET_BG,
+        COLOR_WIDGET_CLOCK_HOURS, COLOR_WIDGET_CLOCK_MINUTES, COLOR_WIDGET_CLOCK_HALO, COLOR_ICONS,
+        COLOR_LABELS, COLOR_EQ, COLOR_CUSTOM,
+        ISLAND_BG_COLOR, ISLAND_BG_COLOR + COLOR_OWN, ISLAND_ACCENT_ROLE, ISLAND_ACCENT_ROLE + COLOR_OWN, ISLAND_MUSIC_ART_COLOR) +
+        LOCK_ROLE_KEYS.map { it + COLOR_OWN } + WIDGET_COLOR_KEYS.map { it + COLOR_OWN } + WALL_WX_COLOR_ALL_KEYS).distinct()
 
     // 0.8 (2026-10-30): the firmware defaults = the user's own settings of that day (the old value in the comment);
     // a fresh phone also gets them written once by SystemUI's BlueOSDefaults (some apps read keys with defaults of
@@ -218,6 +323,7 @@ object BlueOSSettings {
     private val DEFAULTS: Map<String, Int> = mapOf(
         ARONA_SHOW to 1, ARONA_MODE to 2 /* 3 */, ARONA_LOOK to 1, ARONA_PAT to 1, ARONA_VOICE to 0,
         ARONA_TEXT to 1, ARONA_EMO_ONLY to 0, ARONA_NOTIF to 0 /* 1 */, ARONA_SLEEP to 0 /* 1 */, ARONA_AOD to 1, ARONA_TILT to 1,
+        CHARACTER_VOLUME_MODE to CHARACTER_VOLUME_RING, CHARACTER_VOLUME to 65,
         ARONA_GAZE to 1, CHARACTER to 1 /* 0 */, ARONA_DESK to 1, ARONA_DESK_VOICE to 1, ARONA_LOBBY_NOTIFS to 2 /* 0 */,
         HALO_LIVE to 1, HALO_GLOW to 1, HALO_FLOAT to 1, HALO_SPARK to 1, HALO_CHARGE to 1, HALO_TOUCH to 1, HALO_TILT to 1,
         LOCK_GREETING_STYLE to 1, LOCK_DATE_STYLE to 1, LOCK_TEXT_COLOR to 2,
@@ -225,18 +331,24 @@ object BlueOSSettings {
         INERTIA to 1, INERTIA_SOFT to 0, INERTIA_STR to 100 /* 50 */,
         SHAKE to 1, SHAKE_ARONA to 1, SHAKE_BIG to 1, SHAKE_STEPS to 1, SHAKE_SENS to 95 /* 50 */,
         WEATHER_F to 0, WEATHER_LOCK to 0, WEATHER_SUMMARY to 1, WEATHER_DATE to 1, WEATHER_LIVE to 1, WEATHER_TALK to 1,
-        WIDGET_MATERIAL to 0, ICON_MATERIAL to -2 /* -1 */, ICON_ROUNDNESS to 86 /* 100 */, WIDGET_BLUR to 38 /* 40 */,
-        WIDGET_TRANSPARENCY to 40 /* 15 */, ICON_TRANSPARENCY to 6 /* 0 */,
+        WIDGET_MATERIAL to 0, ICON_MATERIAL to -2 /* -1 */, ICON_ROUNDNESS to 86 /* 100 */, ICON_SHAPE_CUSTOM to 0, WIDGET_BLUR to 38 /* 40 */,
+        WIDGET_TRANSPARENCY to 40 /* 15 */, ICON_TRANSPARENCY to 6 /* 0 */, ICON_BLUR to 1, ICON_STROKE to 1,
+        FOLDER_MATERIAL to -1, FOLDER_TRANSPARENCY to 40, FOLDER_BLUR to 1, FOLDER_STROKE to 1,
+        FOLDER_SHAPE_CUSTOM to 0, FOLDER_ROUNDNESS to 86, FOLDER_OPEN_STYLE to 1,
+        POPUP_WIDGET_STYLE to 1, VOLUME_DIALOG_WIDGET_STYLE to 1, VOLUME_MIXER_WIDGET_STYLE to 1,
         LIVE_WIDGETS to 1, LIVE_SAVER to 1, SUMMARY_CARD to 1 /* 0 */, SUMMARY_SHIMMER to 0 /* 1 */, CLOCK_HALO to 1, CLOCK_SECONDS to 0 /* 1 */,
         MUSIC_LIVE to 1, DATE_SHIMMER to 1, TOGGLES_LIVE to 1, ARONA_MUSIC to 1,
         HOME_INERTIA to 1, HOME_TILT to 1, TILT_GLARE to 1, TILT_HALO to 1, TILT_ARONA to 1,
         // live weather on the wallpaper: off on a fresh phone (the user, 2026-10-30: still too heavy for a default)
         ARONA_WIDGET_TEXT to 0, ARONA_WIDGET_PHRASES to 1, WALL_WEATHER to 0 /* 1 */, WALL_WEATHER_STR to 70 /* 80 */,
+        WALL_WX_COLOR_CLOUDS to -1, WALL_WX_COLOR_SUN to -1, WALL_WX_COLOR_RAIN to -1, WALL_WX_COLOR_SNOW to -1,
         WALL_EQ to 3 /* 0 */, WALL_EQ_STYLE to 2 /* 0 */, WALL_EQ_LOCK_POS to 0, WALL_EQ_STR to 60, HALO_BEAT to 1 /* 0 */, WALL_SCROLL to 0 /* 1 */,
         EQ_PLAYER_SKIP to 1 /* 0 */, EQ_PLAYER_STYLE to 0, HOME_WALL_BLUR to 28 /* 0 */,
         LOCK_CLOCK_SIZE to 100, COLOR_PROTECT to 0, COLOR_PROTECT_STR to 100, COLOR_LOCK_DIGITS to 3 /* 1 */, COLOR_LOCK_MINUTES to 2, COLOR_LOCK_HALO to 2, COLOR_LOCK_SENSEI to 2, COLOR_LOCK_TEXT to 0,
         COLOR_LOCK_WEATHER to 2 /* 0 */, COLOR_GLOW to 2, COLOR_AOD to 0, COLOR_AOD_BRIGHT to 80, COLOR_AOD_ARONA to 1 /* 0 */,
-        COLOR_HOME_ACCENT to 2, COLOR_ICONS to 2, COLOR_LABELS to 0, COLOR_EQ to 0, COLOR_CUSTOM to 0xFF128AFA.toInt(),
+        COLOR_HOME_ACCENT to 2, COLOR_WIDGET_BG to 0,
+        COLOR_WIDGET_CLOCK_HOURS to -1, COLOR_WIDGET_CLOCK_MINUTES to -1, COLOR_WIDGET_CLOCK_HALO to -1,
+        COLOR_ICONS to 2, COLOR_LABELS to 0, COLOR_EQ to 0, COLOR_CUSTOM to 0xFF128AFA.toInt(),
         // 0.9 chibis (the mockup's defaults: blueos-0.9-chibi.html)
         CHIBI_ON to 1, CHIBI_WALK to 1, CHIBI_SIT to 1, CHIBI_PAT to 1, CHIBI_ACTS to 1, CHIBI_SIZE to 120,
         CHIBI_LIGHT to 0, CHIBI_FPS to 30, CHIBI_SIT_DEPTH to 30, CHIBI_SOUND to 2, CHIBI_TALK to 1, CHIBI_STAY to 1, CHIBI_TOSS to 1, BUBBLE_FOLLOW to 1,
@@ -244,7 +356,22 @@ object BlueOSSettings {
         LOBBY_ON to 1, LOBBY_CLOCK to 0, LOBBY_FP to 0, LOBBY_AUTOHIDE to 0, LOBBY_ZOOM to 100, LOBBY_PAN to 0,
         LOBBY_TILT to 1, LOBBY_SOUND to 1, LOBBY_FPS to 60, LOBBY_INTRO to 1, LOBBY_ORIENT to 0, LOBBY_FP_UNLOCK to 0,
         LOBBY_AWAKE to 0,
+        // 0.9 reactions to the phone
+        ARONA_REACT_CHARGE to 1, ARONA_REACT_FULL to 1, ARONA_REACT_LOW to 1,
+        // 1.0
+        ISLAND_ON to 1, ISLAND_MUSIC to 1, ISLAND_TIMER to 1, ISLAND_RECORD to 1, ISLAND_CALL to 1, ISLAND_LOCK to 1, ISLAND_SHADE to 0,
+        ISLAND_STYLE to 3, ISLAND_MATERIAL to 1, ISLAND_TRANSPARENCY to 25, ISLAND_BLUR to 38,
+        ISLAND_BG_COLOR to 0, ISLAND_ACCENT_ROLE to 0, ISLAND_BORDER to 0,
+        ISLAND_EQ_STYLE to 0,
+        ISLAND_DISMISS to ISLAND_DISMISS_BUTTON_AND_HOLD,
+        ISLAND_LANDSCAPE to 0, ISLAND_LANDSCAPE_AUTOHIDE to 0, ISLAND_HIDE_LOBBY to 0, ISLAND_DYNAMIC_HOME_WIDGET to 0,
+        ISLAND_MUSIC_ART_COLOR to 0,
+        FP_ICON_STYLE to 0, BOOT_FINALE to 0, APP_TRANSITION_STYLE to 1,
+        SIDEBAR_ON to 1, SIDEBAR_SIDE to 0, SIDEBAR_Y to 420, SIDEBAR_STYLE to 0, SIDEBAR_DYNAMIC_HOME_WIDGET to 0,
+        FLOATING_WINDOWS to 1,
+        BACK_FAN_ON to 1, BACK_FAN_STYLE to 0, BACK_FAN_DYNAMIC_HOME_WIDGET to 0,
     )
+
 
     /** 0.8: [DEFAULTS] that a fresh phone gets written into Settings (BlueOSDefaults): every key in the table. */
     @JvmStatic fun defaults(): Map<String, Int> = DEFAULTS

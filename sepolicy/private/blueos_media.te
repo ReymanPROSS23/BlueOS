@@ -7,7 +7,10 @@ type blueos_media_file, file_type, data_file_type, core_data_file_type;
 allow system_app blueos_media_file:dir create_dir_perms;
 allow system_app blueos_media_file:file create_file_perms;
 
-allow { platform_app priv_app priv_app_36 system_server } blueos_media_file:dir r_dir_perms;
-allow { platform_app priv_app priv_app_36 system_server } blueos_media_file:file r_file_perms;
+allow { platform_app priv_app priv_app_36 system_server updater_app } blueos_media_file:dir r_dir_perms;
+allow { platform_app priv_app priv_app_36 system_server updater_app } blueos_media_file:file r_file_perms;
 
 allow { mediaserver mediaextractor audioserver } blueos_media_file:file { read getattr };
+# BlueOS 1.0: ThemePicker (priv_app) imports boot-finale zip into /data/misc/blueos/boot-finale
+allow priv_app blueos_media_file:dir create_dir_perms;
+allow priv_app blueos_media_file:file create_file_perms;

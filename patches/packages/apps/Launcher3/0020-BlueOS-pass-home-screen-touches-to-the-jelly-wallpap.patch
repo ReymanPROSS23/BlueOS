@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Thu, 12 Nov 2026 22:47:32 +0700
-Subject: [PATCH 20/23] BlueOS: pass home screen touches to the jelly wallpaper
+Subject: [PATCH 20/25] BlueOS: pass home screen touches to the jelly wallpaper
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Change-Id: I2c88a0ee06b94282d0c236763ef39c70fabc01c6

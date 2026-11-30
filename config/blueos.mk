@@ -11,6 +11,16 @@ BLUEOS_VERSION ?= 0.1
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.blueos.version=$(BLUEOS_VERSION)
 
+# 0.9: «Обновление системы» (Settings → System) installs new BlueOS builds over the air, data kept: LineageOS'
+# Updater (left out by patches/vendor/lineage: it offered official LineageOS builds) reads the list of BlueOS
+# releases for this phone from the public repository, updates/<device>.json (scripts/make-update-json.py).
+PRODUCT_PACKAGES += Updater
+PRODUCT_SYSTEM_EXT_PROPERTIES += \
+    lineage.updater.uri=https://raw.githubusercontent.com/m89wppy/BlueOS/main/updates/{device}.json
+
+# The sandboxed hotword process can read public model files from the system image.
+PRODUCT_COPY_FILES += $(call find-copy-subdir-files,*,vendor/blueos/prebuilts/offline-speech/model,$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/blueos/speech-model)
+
 # Version string in About phone / zip name: see vendorsetup.sh
 
 # Resource overlays: LineageOS -> BlueOS strings (tools/rebrand.py), wallpapers, defaults
@@ -18,7 +28,7 @@ PRODUCT_PACKAGE_OVERLAYS += vendor/blueos/overlay
 PRODUCT_ENFORCE_RRO_EXCLUDED_OVERLAYS += vendor/blueos/overlay
 
 # Boot animations: the default light one through LineageOS' own hook, the dark one and the
-# release marker from Android.bp. (LineageOS Updater is removed by patches/vendor/lineage.)
+# release marker from Android.bp.
 TARGET_BOOTANIMATION := vendor/blueos/media/bootanimation/bootanimation.zip
 PRODUCT_PACKAGES += \
     blueos_bootanimation_dark \

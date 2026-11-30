@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Thu, 29 Oct 2026 18:11:23 +0100
-Subject: [PATCH 3/3] BlueOS: iconloaderlib: 0.8 glyph role, readable plates,
+Subject: [PATCH 3/4] BlueOS: iconloaderlib: 0.8 glyph role, readable plates,
  plate exactly like the widget cards
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

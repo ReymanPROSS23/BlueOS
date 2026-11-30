@@ -1,0 +1,25 @@
+package {
+    default_applicable_licenses: ["blueos_offline_speech_license"],
+}
+
+license {
+    name: "blueos_offline_speech_license",
+    license_kinds: ["SPDX-license-identifier-Apache-2.0"],
+    license_text: ["LICENSE"],
+}
+
+android_library_import {
+    name: "blueos-vosk-android",
+    aars: ["vosk-android-0.3.75.aar"],
+    extract_jni: true,
+    sdk_version: "current",
+    min_sdk_version: "31",
+}
+
+android_library_import {
+    name: "blueos-vosk-jna",
+    aars: ["jna-5.18.1.aar"],
+    extract_jni: true,
+    sdk_version: "current",
+    min_sdk_version: "31",
+}

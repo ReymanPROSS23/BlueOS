@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Wed, 11 Nov 2026 08:59:03 +0700
-Subject: [PATCH 17/23] =?UTF-8?q?BlueOS:=20Launcher3:=20chibis=20=E2=80=94?=
+Subject: [PATCH 17/25] =?UTF-8?q?BlueOS:=20Launcher3:=20chibis=20=E2=80=94?=
  =?UTF-8?q?=20large=20heap,=20one=20copy=20while=20preparing=20a=20model?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

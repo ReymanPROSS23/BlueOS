@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m89wppy <106643038+m89wppy@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 22:09:40 +0700
+Subject: [PATCH] BlueOS: frameworks/av changes for 1.0
+
+---
+ .../engine/common/src/EngineBase.cpp          | 27 +++++++++++++++++++
+ .../service/AudioPolicyInterfaceImpl.cpp      | 17 +++++++++++-
+ 2 files changed, 43 insertions(+), 1 deletion(-)
+
+diff --git a/services/audiopolicy/engine/common/src/EngineBase.cpp b/services/audiopolicy/engine/common/src/EngineBase.cpp
+index 5f03b10b2c..76b4dd290d 100644
+--- a/services/audiopolicy/engine/common/src/EngineBase.cpp
++++ b/services/audiopolicy/engine/common/src/EngineBase.cpp
+@@ -310,6 +310,33 @@ engineConfig::ParsingResult EngineBase::processParsingResult(
+                 std::end(result.parsedConfig->productStrategies),
+                 std::begin(gOrderedSystemStrategies), std::end(gOrderedSystemStrategies));
+ 
++    // Keep the character tracks on the system sound route, with their own capped curve.
++    // Only the tagged sonification track matches. The BlueOS apps apply the user's gain.
++    auto &strategies = result.parsedConfig->productStrategies;
++    auto &groups = result.parsedConfig->volumeGroups;
++    const char *characterGroup = "blueos_character";
++    const auto systemStrategy = std::find_if(strategies.begin(), strategies.end(),
++            [](const auto &strategy) {
++                return std::any_of(strategy.attributesGroups.begin(), strategy.attributesGroups.end(),
++                        [](const auto &group) { return group.stream == AUDIO_STREAM_SYSTEM; });
++            });
++    if (systemStrategy != strategies.end() &&
++            std::none_of(groups.begin(), groups.end(),
++                    [characterGroup](const auto &group) { return group.name == characterGroup; })) {
++        const audio_attributes_t characterAttributes = {
++                AUDIO_CONTENT_TYPE_UNKNOWN, AUDIO_USAGE_ASSISTANCE_SONIFICATION,
++                AUDIO_SOURCE_INVALID, AUDIO_FLAG_NONE, "blueos_character"};
++        systemStrategy->attributesGroups.insert(systemStrategy->attributesGroups.begin(),
++                {AUDIO_STREAM_DEFAULT, characterGroup, {characterAttributes}});
++        groups.push_back({characterGroup, 1, 15, {
++                {"DEVICE_CATEGORY_SPEAKER", {{0, -600}, {100, -600}}},
++                {"DEVICE_CATEGORY_HEADSET", {{0, -2100}, {100, -2100}}},
++                {"DEVICE_CATEGORY_EARPIECE", {{0, -1200}, {100, -1200}}},
++                {"DEVICE_CATEGORY_EXT_MEDIA", {{0, -1800}, {100, -1800}}},
++                {"DEVICE_CATEGORY_HEARING_AID", {{0, -2200}, {100, -2200}}},
++        }});
++    }
++
+     engineConfig::VolumeGroup defaultVolumeConfig;
+     engineConfig::VolumeGroup defaultSystemVolumeConfig;
+     for (auto &volumeConfig : result.parsedConfig->volumeGroups) {
+diff --git a/services/audiopolicy/service/AudioPolicyInterfaceImpl.cpp b/services/audiopolicy/service/AudioPolicyInterfaceImpl.cpp
+index 9917334e9a..04fd3096cd 100644
+--- a/services/audiopolicy/service/AudioPolicyInterfaceImpl.cpp
++++ b/services/audiopolicy/service/AudioPolicyInterfaceImpl.cpp
+@@ -90,6 +90,20 @@ namespace {
+ constexpr auto PERMISSION_HARD_DENIED = permission::PermissionChecker::PERMISSION_HARD_DENIED;
+ constexpr auto PERMISSION_GRANTED = permission::PermissionChecker::PERMISSION_GRANTED;
+ 
++bool canUseBlueOSCharacterTag(const audio_attributes_t& attr, uid_t uid,
++                             const IPermissionProvider& provider) {
++    if (attr.usage != AUDIO_USAGE_ASSISTANCE_SONIFICATION ||
++            strcmp(attr.tags, "blueos_character") != 0 ||
++            !provider.checkPermission(WRITE_SECURE_SETTINGS, uid).value_or(false)) {
++        return false;
++    }
++    // Resolve the package from the verified UID so an arbitrary caller cannot claim this tag.
++    const auto packages = provider.getPackagesForUid(uid);
++    if (!packages.has_value() || packages->size() != 1) return false;
++    const auto& package = packages->front();
++    return package == "com.android.launcher3" || package == "com.android.wallpaper";
++}
++
+ bool mustAnonymizeBluetoothAddress(const AttributionSourceState& attributionSource,
+                                    const IPermissionProvider& provider) {
+     switch(multiuser_get_app_id(attributionSource.uid)) {
+@@ -437,7 +451,8 @@ Status AudioPolicyService::getOutputForAttr(const media::audio::common::AudioAtt
+                 CHECK_PERM(MODIFY_AUDIO_ROUTING, attributionSource.uid) ||
+                 CHECK_PERM(CALL_AUDIO_INTERCEPTION, attributionSource.uid) ||
+                 CHECK_PERM(CAPTURE_MEDIA_OUTPUT, attributionSource.uid) ||
+-                CHECK_PERM(CAPTURE_VOICE_COMMUNICATION_OUTPUT, attributionSource.uid));
++                CHECK_PERM(CAPTURE_VOICE_COMMUNICATION_OUTPUT, attributionSource.uid) ||
++                canUseBlueOSCharacterTag(attr, attributionSource.uid, getPermissionProvider()));
+         if (!audioAttributesTagsAllowed) {
+             ALOGE("%s: permission denied: audio attributes tags not allowed for uid %d pid %d",
+                   __func__, attributionSource.uid, attributionSource.pid);

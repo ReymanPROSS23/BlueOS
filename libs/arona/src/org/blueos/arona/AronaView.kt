@@ -1,10 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
+ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
  * SPDX-License-Identifier: Apache-2.0
  *
  * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
  * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
- * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
+ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
  */
 
 package org.blueos.arona
@@ -18,6 +18,7 @@ import android.graphics.Picture
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.View
@@ -61,7 +62,7 @@ class AronaView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
             val upper = viewport == field.upperBody
             field = value
             viewport = if (upper) value.upperBody else value.fullBody
-            mouthSlot = null; mouths = null; mouthRest = null; talkT = -1f
+            mouthSlot = null; mouths = null; mouthRest = null; talkT = -1f; talkStartMs = -1L; talkAudioActive = null
             load()
         }
 
@@ -185,6 +186,17 @@ class AronaView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
 
     // ---------------------------------------------------------------- face (0.7.1)
 
+    /** Cancels any active facial expression immediately instead of waiting for [faceToken] timer. */
+    fun clearFace() {
+        faceToken++
+        if (!faceOn) return
+        faceOn = false
+        fadeT = -1f
+        fadePic = null
+        drawable?.animationState?.setEmptyAnimation(TRACK_FACE, 0f)
+        invalidate()
+    }
+
     private var faceToken = 0
     private var faceOn = false
 
@@ -265,6 +277,8 @@ class AronaView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     private var talkEnv: FloatArray? = null
     private var talkLen = 0f
     private var talkT = -1f
+    private var talkStartMs = -1L
+    private var talkAudioActive: (() -> Boolean)? = null
     private var mouthLevel = 0f
     private var mouthSlot: Slot? = null
     private var mouthRest: Attachment? = null
@@ -275,30 +289,51 @@ class AronaView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
      * Her voice line started: the mouth follows its loudness ([env]: 0…1 every [AronaReplies.ENV_MS] ms, from the
      * voice file itself; null = not measured yet → a plain speaking rhythm) for [durationMs].
      */
-    fun talk(env: FloatArray?, durationMs: Int) {
+    @JvmOverloads
+    fun talk(env: FloatArray?, durationMs: Int, audioActive: (() -> Boolean)? = null) {
+        if (!isAttachedToWindow || !isShown || frozen || durationMs <= 0) {
+            stopTalking()
+            return
+        }
         talkEnv = env
         talkLen = durationMs / 1000f
+        talkStartMs = SystemClock.uptimeMillis()
+        talkAudioActive = audioActive
         talkT = 0f
     }
 
+    /** Stops lip-sync immediately and restores the rest mouth attachment. */
+    fun stopTalking() {
+        talkStartMs = -1L
+        talkT = -1f
+        talkLen = 0f
+        talkEnv = null
+        talkAudioActive = null
+        mouthLevel = 0f
+        val slot = mouthSlot
+        if (slot != null && mouthRest != null && slot.attachment in (mouths ?: emptyList())) {
+            slot.attachment = mouthRest
+        }
+        invalidate()
+    }
+
     private fun mouth(sk: Skeleton, dt: Float) {
-        if (talkT < 0f) return
-        val slot = mouthSlot ?: findMouth(sk) ?: run { talkT = -1f; return }
+        if (talkT < 0f || talkStartMs < 0L) return
+        val slot = mouthSlot ?: findMouth(sk) ?: run { stopTalking(); return }
         val open = mouths ?: return
         val cur = slot.attachment
         if (cur !in open) mouthRest = cur                    // what the animation / expression wants now
-        talkT += dt
-        if (talkT >= talkLen) {
-            talkT = -1f
-            mouthLevel = 0f
-            slot.attachment = mouthRest
+        val elapsed = ((SystemClock.uptimeMillis() - talkStartMs).coerceAtLeast(0L)) / 1000f
+        talkT = elapsed
+        if (elapsed >= talkLen || (elapsed > 0.18f && talkAudioActive?.invoke() == false)) {
+            stopTalking()
             return
         }
         val env = talkEnv
         val target = if (env != null && env.isNotEmpty()) {
-            env[((talkT * 1000f / AronaReplies.ENV_MS).toInt()).coerceIn(0, env.size - 1)]
+            env[((elapsed * 1000f / AronaReplies.ENV_MS).toInt()).coerceIn(0, env.size - 1)]
         } else {
-            (0.5f + 0.5f * sin(talkT * 2f * Math.PI.toFloat() * 4.5f)) * (0.6f + 0.4f * sin(talkT * 7.3f))
+            (0.5f + 0.5f * sin(elapsed * 2f * Math.PI.toFloat() * 4.5f)) * (0.6f + 0.4f * sin(elapsed * 7.3f))
         }
         // opens fast, closes a bit slower — like speech (0.8: a softer, held version read worse — the user wanted this back)
         mouthLevel += (target - mouthLevel) * (1f - exp(-dt * if (target > mouthLevel) 40f else 18f))
@@ -467,6 +502,14 @@ class AronaView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
             Choreographer.getInstance().postFrameCallback(this)
             return
         }
+        // Pace idle breathing and music sway to phase-locked ~20fps so SurfaceFlinger stays idle 2/3 of VSyncs;
+        // touch interaction, talk, crossfade, jolt, and dizzy keep full 60fps.
+        val idle = mode == NONE && talkT < 0f && fadeT < 0f &&
+            kotlin.math.abs(joltV) <= 2f && kotlin.math.abs(joltY) <= 0.5f && dizzyUntil <= 0f
+        if (idle && lastFrame != 0L && !BlueOSOnScreen.idleFrame(frameTimeNanos)) {
+            Choreographer.getInstance().postFrameCallback(this)
+            return
+        }
         val dt = if (lastFrame == 0L) 0f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.05f)
         lastFrame = frameTimeNanos
         step(dt)
@@ -485,6 +528,7 @@ class AronaView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         } else {
             Choreographer.getInstance().removeFrameCallback(this)
             handler.removeCallbacks(blink)
+            stopTalking()
         }
     }
 

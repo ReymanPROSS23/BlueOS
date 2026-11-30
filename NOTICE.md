@@ -15,6 +15,7 @@ BlueOS itself: Copyright 2026 m89wppy, Apache License 2.0 with an attribution co
 - **Material Symbols** weather icons (`libs/arona/res/drawable`) — Google, Apache License 2.0.
 - **Filament** (`prebuilts/filament`: filament-android, gltfio-android 1.77.3) — Google, Apache License 2.0
   (`prebuilts/filament/LICENSE`). BlueOS uses it to draw the 3D chibis from `.glb` files the user adds.
+- **Offline speech** is provided by Vosk Android, JNA and the small Russian Vosk model (Apache 2.0). See [sources and licensing](prebuilts/offline-speech/README.md).
 - **TrebleDroid** (the GSI in the `v0.8.1-gsi-treble` release) — built with TrebleDroid (github.com/TrebleDroid, phhusson and contributors), its Android 17 port by RestlessOS
   (github.com/cawilliamson/treble_restlessos, Christopher A. Williamson) and the LineageOS GSI targets by MisterZtr
   (github.com/MisterZtr/LineageOS_gsi). Their patches are applied when the GSI is built and are not part of this

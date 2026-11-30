@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Wed, 11 Nov 2026 09:22:09 +0700
-Subject: [PATCH 35/42] BlueOS: SystemUI: Moe clock follows the 12/24 h setting
+Subject: [PATCH 35/43] BlueOS: SystemUI: Moe clock follows the 12/24 h setting
 
 BitmapClockViewController ignored onTimeFormatChanged / onTimeZoneChanged / onLocaleChanged, so its layers kept
 the "hh" formatter they are built with: 12 h on a 24 h phone. It now does what FlexClockTextViewController does.

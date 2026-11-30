@@ -3,3 +3,6 @@ get_prop(bootanim, blueos_bootanim_prop)
 get_prop(bootanim, theme_prop)
 # Wait until persistent properties are loaded before reading them
 get_prop(bootanim, persistent_properties_ready_prop)
+# BlueOS 1.0: user-imported boot finale zip in /data/misc/blueos/boot-finale
+allow bootanim blueos_media_file:dir search;
+allow bootanim blueos_media_file:file r_file_perms;

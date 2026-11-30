@@ -1,10 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
+ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
  * SPDX-License-Identifier: Apache-2.0
  *
  * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
  * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
- * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
+ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
  */
 
 package org.blueos.arona
@@ -221,6 +221,13 @@ class BlueOSLobbyView @JvmOverloads constructor(context: Context, attrs: Attribu
     var active = true
         set(value) { field = value; updateRunning() }
 
+    /** Silent portrait preview mode (Wallpaper & Style): no audio, no sensor tilt, upright frame. */
+    var previewMode = false
+        set(value) {
+            field = value
+            readSettings()
+        }
+
     /** Called once the scene is loaded (null = no lobby or broken files). */
     var onLoaded: ((BlueOSLobbies.Lobby?, Boolean) -> Unit)? = null
 
@@ -289,7 +296,7 @@ class BlueOSLobbyView @JvmOverloads constructor(context: Context, attrs: Attribu
      * for the usual landscape); «as held» goes back to portrait when the phone is upright.
      */
     private fun wantedRot(): Float {
-        if (orient == 2) return 0f
+        if (previewMode || orient == 2) return 0f
         val d = orientDeg
         return when {
             d in 60..120 -> -90f
@@ -351,15 +358,26 @@ class BlueOSLobbyView @JvmOverloads constructor(context: Context, attrs: Attribu
         val cr = context.contentResolver
         zoom = BlueOSSettings.int(cr, BlueOSSettings.LOBBY_ZOOM).coerceIn(100, 180) / 100f
         pan = BlueOSSettings.int(cr, BlueOSSettings.LOBBY_PAN).coerceIn(-100, 100) / 100f
-        tiltOn = BlueOSSettings.int(cr, BlueOSSettings.LOBBY_TILT) != 0
-        fps = if (BlueOSSettings.int(cr, BlueOSSettings.LOBBY_FPS) == 30) 30 else 60
-        soundMode = BlueOSSettings.int(cr, BlueOSSettings.LOBBY_SOUND).coerceIn(0, 2)
-        introMode = BlueOSSettings.int(cr, BlueOSSettings.LOBBY_INTRO).coerceIn(0, 2)
-        orient = BlueOSSettings.int(cr, BlueOSSettings.LOBBY_ORIENT).coerceIn(0, 2)
-        rot = wantedRot()
-        if (soundMode == 2 && running && musicPlayer == null) startTune()
-        if (soundMode < 2) stopMusic()
-        if (soundMode < 1) stopVoice()
+        if (previewMode) {
+            tiltOn = false
+            fps = 30
+            soundMode = 0
+            introMode = 2
+            orient = 2
+            rot = 0f
+            stopMusic()
+            stopVoice()
+        } else {
+            tiltOn = BlueOSSettings.int(cr, BlueOSSettings.LOBBY_TILT) != 0
+            fps = if (BlueOSSettings.int(cr, BlueOSSettings.LOBBY_FPS) == 30) 30 else 60
+            soundMode = BlueOSSettings.int(cr, BlueOSSettings.LOBBY_SOUND).coerceIn(0, 2)
+            introMode = BlueOSSettings.int(cr, BlueOSSettings.LOBBY_INTRO).coerceIn(0, 2)
+            orient = BlueOSSettings.int(cr, BlueOSSettings.LOBBY_ORIENT).coerceIn(0, 2)
+            rot = wantedRot()
+            if (soundMode == 2 && running && musicPlayer == null) startTune()
+            if (soundMode < 2) stopMusic()
+            if (soundMode < 1) stopVoice()
+        }
         if (running) updateMotion()
         invalidate()
     }
@@ -463,6 +481,7 @@ class BlueOSLobbyView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     /** The lobby's music starts in its greeting (Hoshino): with the greeting skipped, start it here. */
     private fun introMusic(anim: String) {
+        if (previewMode) return
         val a = main?.skeleton?.data?.findAnimation(anim) ?: return
         for (t in a.timelines) if (t is Animation.EventTimeline) for (e in t.events) {
             val p = e.data.audioPath?.takeIf { it.isNotBlank() } ?: continue
@@ -785,28 +804,29 @@ class BlueOSLobbyView @JvmOverloads constructor(context: Context, attrs: Attribu
     private var musicPlayer: MediaPlayer? = null
     private var musicName: String? = null
 
-    /** Sound only while she is on the screen, with the ringer on (not silent / vibrate). */
+    /** Sound only while she is on the screen and character audio is enabled. */
     private fun canSound(): Boolean {
-        if (!running) return false
-        val am = context.getSystemService(AudioManager::class.java) ?: return false
-        return am.ringerMode == AudioManager.RINGER_MODE_NORMAL
+        if (previewMode || !running) return false
+        return BlueOSCharacterVolume.gain(context) > 0f
     }
 
     private fun player(f: File, speech: Boolean) = MediaPlayer().apply {
-        setAudioAttributes(AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-            .setContentType(if (speech) AudioAttributes.CONTENT_TYPE_SPEECH else AudioAttributes.CONTENT_TYPE_MUSIC).build())
+        setAudioAttributes(BlueOSCharacterVolume.attributes(
+            if (speech) AudioAttributes.CONTENT_TYPE_SPEECH else AudioAttributes.CONTENT_TYPE_MUSIC,
+            BlueOSCharacterVolume.independent(context.contentResolver)))
         setDataSource(f.path)
         prepare()
     }
 
     private fun voice(base: String) {
-        if (soundMode < 1 || !canSound()) return
+        if (previewMode || soundMode < 1 || !canSound()) return
         val l = lobby ?: return
         val f = BlueOSLobbies.sound(l, base) ?: run { Log.i(TAG, "no voice file $base"); return }
         stopVoice()
         voicePlayer = try {
             player(f, speech = true).apply {
+                val gain = BlueOSCharacterVolume.gain(context)
+                setVolume(gain, gain)
                 setOnCompletionListener { if (voicePlayer === it) stopVoice() }
                 start()
             }
@@ -815,6 +835,7 @@ class BlueOSLobbyView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     /** An event asks for the lobby's music by its file name (only Hoshino's do); its number finds it too. */
     private fun music(base: String) {
+        if (previewMode) return
         val l = lobby ?: return
         if (soundMode < 2 || !canSound()) return
         val f = BlueOSLobbies.sound(l, base) ?: BlueOSLobbies.tune(l) ?: run { Log.i(TAG, "no music file $base"); return }
@@ -826,6 +847,7 @@ class BlueOSLobbyView @JvmOverloads constructor(context: Context, attrs: Attribu
      * the moment she comes on the screen — most lobbies don't name it in their animation.
      */
     private fun startTune() {
+        if (previewMode) return
         val l = lobby ?: return
         if (soundMode < 2 || !canSound()) return
         val f = BlueOSLobbies.tune(l) ?: run { if (l.bgm > 0) Log.i(TAG, "no music file for ${l.name}: Theme_${l.bgm}"); return }
@@ -838,7 +860,12 @@ class BlueOSLobbyView @JvmOverloads constructor(context: Context, attrs: Attribu
         if (am?.isMusicActive == true && musicPlayer == null) return            // the user's own music wins
         stopMusic()
         musicPlayer = try {
-            player(f, speech = false).apply { isLooping = true; setVolume(MUSIC_VOLUME, MUSIC_VOLUME); start() }
+            player(f, speech = false).apply {
+                isLooping = true
+                val gain = MUSIC_VOLUME * BlueOSCharacterVolume.gain(context)
+                setVolume(gain, gain)
+                start()
+            }
         } catch (e: Exception) { Log.w(TAG, "can't play ${f.name}", e); null }
         musicName = f.path
     }
@@ -914,8 +941,33 @@ class BlueOSLobbyView @JvmOverloads constructor(context: Context, attrs: Attribu
         }
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); updateRunning() }
-    override fun onDetachedFromWindow() { updateRunning(detaching = true); super.onDetachedFromWindow() }
+    private var stopObservingVolume: (() -> Unit)? = null
+    private var independentVolume = false
+    private fun updateCharacterVolume(independent: Boolean, gain: Float) {
+        if (previewMode) return
+        if (independent != independentVolume) {
+            independentVolume = independent
+            stopVoice()
+            stopMusic()
+        }
+        voicePlayer?.setVolume(gain, gain)
+        musicPlayer?.setVolume(gain * MUSIC_VOLUME, gain * MUSIC_VOLUME)
+        if (musicPlayer == null && gain > 0f) startTune()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        independentVolume = BlueOSCharacterVolume.independent(context.contentResolver)
+        stopObservingVolume = BlueOSCharacterVolume.observe(context, ::updateCharacterVolume)
+        updateRunning()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopObservingVolume?.invoke()
+        stopObservingVolume = null
+        updateRunning(detaching = true)
+        super.onDetachedFromWindow()
+    }
     override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); updateRunning() }
 
     // ---------------------------------------------------------------- drawing

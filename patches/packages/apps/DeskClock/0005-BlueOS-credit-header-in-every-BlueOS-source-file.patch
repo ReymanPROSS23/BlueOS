@@ -1,10 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Sat, 14 Nov 2026 09:54:14 +0700
-Subject: [PATCH 5/5] BlueOS: credit header in every BlueOS source file
+Subject: [PATCH 5/6] BlueOS: credit header in every BlueOS source file
 
 So that anyone reusing BlueOS code (or their tools) sees where it
-comes from and what the licence asks: keep NOTICE and credit BlueOS by m89wppy.
+comes from and what the licence asks: keep NOTICE and credit BlueOS by GDmio.
 
 Change-Id: I4c25db5dd6615ace7ee5f8e5195d68c880c8829d
 ---
@@ -18,7 +18,7 @@ index 0c559190a..fd34940f5 100644
 @@ -1,17 +1,10 @@
  /*
 - * Copyright (C) 2026 BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
   *
 - * Licensed under the Apache License, Version 2.0 (the "License");
@@ -32,9 +32,9 @@ index 0c559190a..fd34940f5 100644
 - * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 - * See the License for the specific language governing permissions and
 - * limitations under the License.
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.alarmclock;

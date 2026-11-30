@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Fri, 13 Nov 2026 13:37:09 +0700
-Subject: [PATCH 41/42] BlueOS: wallpaper frames ~2x cheaper; the weather keeps
+Subject: [PATCH 41/43] BlueOS: wallpaper frames ~2x cheaper; the weather keeps
  moving while swiping; the jelly redraws only its box
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

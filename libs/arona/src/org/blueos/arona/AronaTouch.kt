@@ -1,10 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
+ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
  * SPDX-License-Identifier: Apache-2.0
  *
  * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
  * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
- * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
+ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
  */
 
 package org.blueos.arona
@@ -157,13 +157,15 @@ class AronaTouch(
      */
     fun say(kind: AronaReplies.Kind, silent: Boolean = false, at: View? = null) {
         // (0.7.1: no ARONA_SHOW check — that switch is the lock screen's; it used to silence the widget too)
+        if (at == null && (!arona.isAttachedToWindow || !arona.isShown || arona.frozen)) return
+        if (at != null && (!at.isAttachedToWindow || !at.isShown)) return
         val h0 = host()
         if (chip.parent == null || h0.width == 0) return
         val c = arona.character
         val line = AronaReplies.pick(ctx, kind, c)
         // 0.7.1: she opens her mouth with her voice, and her face shows the line's emotion
         val voice = if (silent) null else AronaReplies.play(ctx, kind, line, c)
-        voice?.let { arona.talk(AronaReplies.envelope(it.name), it.ms) }
+        voice?.let { arona.talk(AronaReplies.envelope(it.name), it.ms) { AronaReplies.isPlaying() } }
         if (at == null && !(arona.sleeping && kind == AronaReplies.Kind.SLEEP)) {
             arona.face(AronaReplies.face(kind, line, c), maxOf((voice?.ms ?: 0) + 400L, 2600L))
         }

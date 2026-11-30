@@ -1,10 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Sat, 14 Nov 2026 09:54:14 +0700
-Subject: [PATCH 42/42] BlueOS: credit header in every BlueOS source file
+Subject: [PATCH 42/43] BlueOS: credit header in every BlueOS source file
 
 So that anyone reusing BlueOS code (or their tools) sees where it
-comes from and what the licence asks: keep NOTICE and credit BlueOS by m89wppy.
+comes from and what the licence asks: keep NOTICE and credit BlueOS by GDmio.
 
 Change-Id: Ic4c5b3d8b90326db1a9c8953dd0cbcc976dec969
 ---
@@ -33,7 +33,7 @@ index d547d1c04f99..28008e20c62e 100644
 @@ -1,17 +1,10 @@
  /*
 - * Copyright (C) 2026 BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
   *
 - * Licensed under the Apache License, Version 2.0 (the "License");
@@ -47,9 +47,9 @@ index d547d1c04f99..28008e20c62e 100644
 - * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 - * See the License for the specific language governing permissions and
 - * limitations under the License.
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package android.widget;
@@ -60,12 +60,12 @@ index 1aca813b162a..46c5005a3a35 100644
 @@ -1,6 +1,10 @@
  /*
 - * SPDX-FileCopyrightText: BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
   * SPDX-License-Identifier: Apache-2.0
 + *
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.systemui.shared.clocks
@@ -76,12 +76,12 @@ index 2535f1a91466..7abad000d276 100644
 @@ -1,6 +1,10 @@
  /*
 - * SPDX-FileCopyrightText: BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
   * SPDX-License-Identifier: Apache-2.0
 + *
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.systemui.shared.clocks.view
@@ -92,7 +92,7 @@ index f4566e68abfc..7ef8080c7fb8 100644
 @@ -1,17 +1,10 @@
  /*
 - * Copyright (C) 2026 BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
   *
 - * Licensed under the Apache License, Version 2.0 (the "License");
@@ -106,9 +106,9 @@ index f4566e68abfc..7ef8080c7fb8 100644
 - * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 - * See the License for the specific language governing permissions and
 - * limitations under the License.
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.systemui.blueos
@@ -118,12 +118,12 @@ index a8c1bea3c160..35434240c73b 100644
 +++ b/packages/SystemUI/src/com/android/systemui/blueos/lobby/BlueOSLobbyHost.kt
 @@ -1,3 +1,12 @@
 +/*
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
 + *
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
 + */
 +
  package com.android.systemui.blueos.lobby
@@ -135,12 +135,12 @@ index 526028dc728f..ccbbc53c0ace 100644
 +++ b/packages/SystemUI/src/com/android/systemui/blueos/lockscreen/BlueOSCharacterSection.kt
 @@ -1,3 +1,12 @@
 +/*
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
 + *
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
 + */
 +
  package com.android.systemui.blueos.lockscreen
@@ -152,12 +152,12 @@ index f8dfb3898256..a1270d56c5d8 100644
 +++ b/packages/SystemUI/src/com/android/systemui/blueos/lockscreen/BlueOSLockProtection.kt
 @@ -1,3 +1,12 @@
 +/*
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
 + *
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
 + */
 +
  package com.android.systemui.blueos.lockscreen
@@ -169,12 +169,12 @@ index 19c4f042a41b..356db2a68c7e 100644
 +++ b/packages/SystemUI/src/com/android/systemui/blueos/media/BlueOSMediaGlass.kt
 @@ -1,3 +1,12 @@
 +/*
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
 + *
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
 + */
 +
  package com.android.systemui.blueos.media
@@ -187,7 +187,7 @@ index 7e541f22eace..cb066ecc72d0 100644
 @@ -1,17 +1,10 @@
  /*
 - * Copyright (C) 2026 BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
   *
 - * Licensed under the Apache License, Version 2.0 (the "License");
@@ -201,9 +201,9 @@ index 7e541f22eace..cb066ecc72d0 100644
 - * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 - * See the License for the specific language governing permissions and
 - * limitations under the License.
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.systemui.blueos.wallpaper
@@ -213,12 +213,12 @@ index 93bc9a4495bc..93aaf06bcde3 100644
 +++ b/packages/SystemUI/src/com/android/systemui/blueos/weather/BlueOSWeather.kt
 @@ -1,3 +1,12 @@
 +/*
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
 + *
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
 + */
 +
  package com.android.systemui.blueos.weather
@@ -231,7 +231,7 @@ index 42d2f974d5c3..d9f5cf651939 100644
 @@ -1,17 +1,10 @@
  /*
 - * Copyright (C) 2026 BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
   *
 - * Licensed under the Apache License, Version 2.0 (the "License");
@@ -245,9 +245,9 @@ index 42d2f974d5c3..d9f5cf651939 100644
 - * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 - * See the License for the specific language governing permissions and
 - * limitations under the License.
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.systemui.blueos.widgets
@@ -258,7 +258,7 @@ index 5aa40f48c21f..57569682799b 100644
 @@ -1,17 +1,10 @@
  /*
 - * Copyright (C) 2026 BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
   *
 - * Licensed under the Apache License, Version 2.0 (the "License");
@@ -272,9 +272,9 @@ index 5aa40f48c21f..57569682799b 100644
 - * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 - * See the License for the specific language governing permissions and
 - * limitations under the License.
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.systemui.blueos.widgets
@@ -285,7 +285,7 @@ index d1636889a799..fc01da182016 100644
 @@ -1,17 +1,10 @@
  /*
 - * Copyright (C) 2026 BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
   *
 - * Licensed under the Apache License, Version 2.0 (the "License");
@@ -299,9 +299,9 @@ index d1636889a799..fc01da182016 100644
 - * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 - * See the License for the specific language governing permissions and
 - * limitations under the License.
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.systemui.blueos.widgets
@@ -312,7 +312,7 @@ index dcb832a42d72..0b4cf54709fd 100644
 @@ -1,17 +1,10 @@
  /*
 - * Copyright (C) 2026 BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
   *
 - * Licensed under the Apache License, Version 2.0 (the "License");
@@ -326,9 +326,9 @@ index dcb832a42d72..0b4cf54709fd 100644
 - * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 - * See the License for the specific language governing permissions and
 - * limitations under the License.
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.systemui.blueos.widgets
@@ -339,7 +339,7 @@ index 7ee4061980cd..62f476d7286a 100644
 @@ -1,17 +1,10 @@
  /*
 - * Copyright (C) 2026 BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
   *
 - * Licensed under the Apache License, Version 2.0 (the "License");
@@ -353,9 +353,9 @@ index 7ee4061980cd..62f476d7286a 100644
 - * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 - * See the License for the specific language governing permissions and
 - * limitations under the License.
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.systemui.blueos.widgets
@@ -366,7 +366,7 @@ index 0f1864c7a207..b4ac8d737fb2 100644
 @@ -1,17 +1,10 @@
  /*
 - * Copyright (C) 2026 BlueOS
-+ * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
++ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
 + * SPDX-License-Identifier: Apache-2.0
   *
 - * Licensed under the Apache License, Version 2.0 (the "License");
@@ -380,9 +380,9 @@ index 0f1864c7a207..b4ac8d737fb2 100644
 - * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 - * See the License for the specific language governing permissions and
 - * limitations under the License.
-+ * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
++ * Part of BlueOS by GDmio: https://github.com/GDmio/BlueOS
 + * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
-+ * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
++ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
   */
  
  package com.android.systemui.blueos.widgets

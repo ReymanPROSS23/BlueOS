@@ -1,0 +1,1376 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m89wppy <106643038+m89wppy@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 22:09:49 +0700
+Subject: [PATCH 4/4] BlueOS: frameworks/libs/systemui changes for 1.0
+
+---
+ .../launcher3/icons/ClockDrawableWrapper.kt   |  31 ++-
+ .../icons/MonochromeIconFactory.java          |  26 ++
+ .../launcher3/icons/cache/BaseIconCache.kt    |   2 +-
+ .../icons/mono/MonoIconThemeController.kt     |   9 +
+ .../launcher3/icons/mono/MonoThemedBitmap.kt  |  27 ++-
+ .../icons/mono/ThemedIconDelegate.kt          | 222 +++++++++++++-----
+ .../assets/shaders/clouds_effect.agsl         |  34 ++-
+ .../graphics/assets/shaders/fog_effect.agsl   |  73 +++---
+ .../assets/shaders/rain_shower_layer.agsl     |  94 ++++----
+ .../graphics/assets/shaders/snow_effect.agsl  |  89 ++++---
+ .../graphics/assets/shaders/sun_effect.agsl   |  19 +-
+ .../weathereffects/graphics/WeatherEffect.kt  |   3 +
+ .../graphics/WeatherEffectBase.kt             |  24 ++
+ .../graphics/rain/RainEffect.kt               |  62 +++--
+ .../graphics/snow/SnowEffect.kt               |  47 ++--
+ 15 files changed, 522 insertions(+), 240 deletions(-)
+
+diff --git a/iconloaderlib/src/com/android/launcher3/icons/ClockDrawableWrapper.kt b/iconloaderlib/src/com/android/launcher3/icons/ClockDrawableWrapper.kt
+index 6af97b7..f126eac 100644
+--- a/iconloaderlib/src/com/android/launcher3/icons/ClockDrawableWrapper.kt
++++ b/iconloaderlib/src/com/android/launcher3/icons/ClockDrawableWrapper.kt
+@@ -36,6 +36,7 @@ import com.android.launcher3.icons.FastBitmapDrawableDelegate.Companion.drawShad
+ import com.android.launcher3.icons.FastBitmapDrawableDelegate.DelegateFactory
+ import com.android.launcher3.icons.GraphicsUtils.getColorMultipliedFilter
+ import com.android.launcher3.icons.GraphicsUtils.resizeToContentSize
++import com.android.launcher3.icons.IconNormalizer.ICON_VISIBLE_AREA_FACTOR
+ import java.util.Calendar
+ import java.util.concurrent.TimeUnit.MINUTES
+ 
+@@ -93,6 +94,9 @@ private constructor(base: AdaptiveIconDrawable, private val animationInfo: Clock
+         val baseDrawableState: ConstantState,
+         val themeFgColor: Int = NO_COLOR,
+         val shader: Shader? = null,
++        val strokeColor: Int = 0,
++        val strokeWidthPx: Float = 0f,
++        val skipShadow: Boolean = false,
+     ) : DelegateFactory {
+ 
+         fun applyTime(time: Calendar, foregroundDrawable: LayerDrawable): Boolean {
+@@ -136,6 +140,12 @@ private constructor(base: AdaptiveIconDrawable, private val animationInfo: Clock
+ 
+         private val time = Calendar.getInstance()
+         private val themedFgColor = animInfo.themeFgColor
++        private val strokeColor = animInfo.strokeColor
++        private val strokeWidthPx = animInfo.strokeWidthPx
++        private var drawableAlpha = 255
++        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            style = Paint.Style.STROKE
++        }
+ 
+         private val foreground =
+             ((animInfo.baseDrawableState.newDrawable().mutate() as AdaptiveIconDrawable).foreground
+@@ -152,6 +162,7 @@ private constructor(base: AdaptiveIconDrawable, private val animationInfo: Clock
+                 }
+ 
+         override fun setAlpha(alpha: Int) {
++            drawableAlpha = alpha
+             foreground.alpha = alpha
+         }
+ 
+@@ -162,13 +173,31 @@ private constructor(base: AdaptiveIconDrawable, private val animationInfo: Clock
+             bounds: Rect,
+             paint: Paint,
+         ) {
+-            canvas.drawShaderInBounds(bounds, iconShape, paint, animInfo.shader)
++            if (animInfo.skipShadow) {
++                canvas.resizeToContentSize(bounds, iconShape.pathSize.toFloat()) {
++                    paint.shader = animInfo.shader
++                    iconShape.shapeRenderer.render(this, paint)
++                    paint.shader = null
++                }
++            } else {
++                canvas.drawShaderInBounds(bounds, iconShape, paint, animInfo.shader)
++            }
+ 
+             // prepare and draw the foreground
+             animInfo.applyTime(time, foreground)
+             canvas.resizeToContentSize(bounds, iconShape.pathSize.toFloat()) {
+                 clipPath(iconShape.path)
+                 foreground.draw(this)
++                if (strokeColor != 0 && strokeWidthPx > 0f) {
++                    val scale = (minOf(bounds.width(), bounds.height()) * ICON_VISIBLE_AREA_FACTOR) /
++                        iconShape.pathSize.toFloat()
++                    if (scale > 0f) {
++                        strokePaint.strokeWidth = (strokeWidthPx * 2f) / scale
++                        strokePaint.color = strokeColor
++                        strokePaint.alpha = (Color.alpha(strokeColor) * drawableAlpha) / 255
++                        drawPath(iconShape.path, strokePaint)
++                    }
++                }
+             }
+             reschedule()
+         }
+diff --git a/iconloaderlib/src/com/android/launcher3/icons/MonochromeIconFactory.java b/iconloaderlib/src/com/android/launcher3/icons/MonochromeIconFactory.java
+index d8eb9d8..bbe8930 100644
+--- a/iconloaderlib/src/com/android/launcher3/icons/MonochromeIconFactory.java
++++ b/iconloaderlib/src/com/android/launcher3/icons/MonochromeIconFactory.java
+@@ -190,6 +190,32 @@ public class MonochromeIconFactory extends Drawable {
+                 mPixels[i] = (byte) p2;
+             }
+ 
++            int inset = Math.max(1, Math.round(mBitmapSize * 0.18f));
++            int hi = mBitmapSize - 1 - inset;
++            if (hi > inset + 4) {
++                long sum = 0;
++                int count = 0;
++                for (int x = inset; x <= hi; x++) {
++                    sum += (mPixels[inset * mBitmapSize + x] & 0xFF);
++                    sum += (mPixels[hi * mBitmapSize + x] & 0xFF);
++                    count += 2;
++                }
++                for (int y = inset + 1; y < hi; y++) {
++                    sum += (mPixels[y * mBitmapSize + inset] & 0xFF);
++                    sum += (mPixels[y * mBitmapSize + hi] & 0xFF);
++                    count += 2;
++                }
++                double borderMean = (double) sum / count;
++                if (mLuminanceDiff < -0.05 || borderMean > 155.0) {
++                    for (int i = 0; i < mPixels.length; i++) {
++                        mPixels[i] = (byte) (255 - (mPixels[i] & 0xFF));
++                    }
++                    if (mLuminanceDiff < 0) {
++                        mLuminanceDiff = Math.abs(mLuminanceDiff);
++                    }
++                }
++            }
++
+             buffer.rewind();
+             mAlphaBitmap.copyPixelsFromBuffer(buffer);
+         }
+diff --git a/iconloaderlib/src/com/android/launcher3/icons/cache/BaseIconCache.kt b/iconloaderlib/src/com/android/launcher3/icons/cache/BaseIconCache.kt
+index 25975af..465a47a 100644
+--- a/iconloaderlib/src/com/android/launcher3/icons/cache/BaseIconCache.kt
++++ b/iconloaderlib/src/com/android/launcher3/icons/cache/BaseIconCache.kt
+@@ -674,7 +674,7 @@ constructor(
+ 
+         // Ensures themed bitmaps in the icon cache are invalidated
+         // LINT.IfChange(cache_release_version)
+-        @JvmField val RELEASE_VERSION = if (Flags.enableLauncherIconShapes()) 14 else 12
++        @JvmField val RELEASE_VERSION = if (Flags.enableLauncherIconShapes()) 15 else 13
+         // LINT.ThenChange()
+ 
+         @JvmField val TABLE_NAME = "icons"
+diff --git a/iconloaderlib/src/com/android/launcher3/icons/mono/MonoIconThemeController.kt b/iconloaderlib/src/com/android/launcher3/icons/mono/MonoIconThemeController.kt
+index a0ef969..9595469 100644
+--- a/iconloaderlib/src/com/android/launcher3/icons/mono/MonoIconThemeController.kt
++++ b/iconloaderlib/src/com/android/launcher3/icons/mono/MonoIconThemeController.kt
+@@ -25,6 +25,7 @@ import android.graphics.BlendMode.SRC
+ import android.graphics.BlendMode.SRC_IN
+ import android.graphics.BlendModeColorFilter
+ import android.graphics.Canvas
++import android.graphics.Color
+ import android.graphics.ColorFilter
+ import android.graphics.Paint
+ import android.graphics.PixelFormat.TRANSLUCENT
+@@ -161,6 +162,14 @@ class MonoIconThemeController(
+         val colors = themedBitmap.getUpdatedColors(context)
+         val bgColor = colors.iconBackgroundColor
+         val fgColor = colors.iconForegroundColor
++        if (Color.alpha(bgColor) < 250) {
++            return AdaptiveIconDrawable(
++                ColorDrawable(bgColor),
++                ScaledMonoDrawable(themedBitmap.mono).apply {
++                    colorFilter = BlendModeColorFilter(fgColor, SRC_IN)
++                },
++            )
++        }
+ 
+         // Put foreground + background layers together in foreground, with correct insets.
+         // Then we can put on top of background of same color, to blend for intended parallax.
+diff --git a/iconloaderlib/src/com/android/launcher3/icons/mono/MonoThemedBitmap.kt b/iconloaderlib/src/com/android/launcher3/icons/mono/MonoThemedBitmap.kt
+index b011b23..e71a0d1 100644
+--- a/iconloaderlib/src/com/android/launcher3/icons/mono/MonoThemedBitmap.kt
++++ b/iconloaderlib/src/com/android/launcher3/icons/mono/MonoThemedBitmap.kt
+@@ -38,7 +38,7 @@ class MonoThemedBitmap(
+ 
+     override fun newDelegateFactory(info: BitmapInfo, context: Context): DelegateFactory =
+         getUpdatedColors(context).let {
+-            ThemedIconInfo(mono, it.iconBackgroundColor, it.iconForegroundColor)
++            ThemedIconInfo(mono, it.iconBackgroundColor, it.iconForegroundColor, it.iconStrokeColor, it.iconStrokeWidthPx)
+         }
+ 
+     override fun serialize(): ByteArray {
+@@ -72,6 +72,9 @@ class ClockThemedBitmap(
+         colorProvider(context).let { colors ->
+             animInfo.copy(
+                 themeFgColor = colors.iconForegroundColor,
++                strokeColor = colors.iconStrokeColor,
++                strokeWidthPx = colors.iconStrokeWidthPx,
++                skipShadow = ThemedIconDelegate.blueOSWidgetMode || android.graphics.Color.alpha(colors.iconBackgroundColor) < 250,
+                 shader =
+                     LinearGradient(
+                         0f,
+@@ -105,15 +108,19 @@ class ColorAdapter(private val luminanceDelta: Double) {
+         // color.
+         return { context ->
+             val colors = colorProvider(context)
+-            colors.copy(
+-                iconBackgroundColor =
+-                    adaptBackgroundColor(
+-                        colors.iconBackgroundColor,
+-                        colors.iconAdaptiveBackgroundColor,
+-                    ),
+-                iconForegroundColor =
+-                    adaptForegroundColor(colors.iconForegroundColor, colors.iconBackgroundColor),
+-            )
++            if (ThemedIconDelegate.blueOSWidgetMode) {
++                colors
++            } else {
++                colors.copy(
++                    iconBackgroundColor =
++                        adaptBackgroundColor(
++                            colors.iconBackgroundColor,
++                            colors.iconAdaptiveBackgroundColor,
++                        ),
++                    iconForegroundColor =
++                        adaptForegroundColor(colors.iconForegroundColor, colors.iconBackgroundColor),
++                )
++            }
+         }
+     }
+ 
+diff --git a/iconloaderlib/src/com/android/launcher3/icons/mono/ThemedIconDelegate.kt b/iconloaderlib/src/com/android/launcher3/icons/mono/ThemedIconDelegate.kt
+index f3a8e33..6770104 100644
+--- a/iconloaderlib/src/com/android/launcher3/icons/mono/ThemedIconDelegate.kt
++++ b/iconloaderlib/src/com/android/launcher3/icons/mono/ThemedIconDelegate.kt
+@@ -18,6 +18,7 @@ package com.android.launcher3.icons.mono
+ import android.content.Context
+ import android.graphics.Bitmap
+ import android.graphics.Canvas
++import android.graphics.Color
+ import android.graphics.ColorFilter
+ import android.graphics.Paint
+ import android.graphics.Rect
+@@ -27,6 +28,7 @@ import com.android.launcher3.icons.FastBitmapDrawableDelegate
+ import com.android.launcher3.icons.FastBitmapDrawableDelegate.DelegateFactory
+ import com.android.launcher3.icons.GraphicsUtils.getColorMultipliedFilter
+ import com.android.launcher3.icons.GraphicsUtils.resizeToContentSize
++import com.android.launcher3.icons.IconNormalizer.ICON_VISIBLE_AREA_FACTOR
+ import com.android.launcher3.icons.IconShape
+ import com.android.launcher3.icons.R
+ 
+@@ -38,6 +40,12 @@ class ThemedIconDelegate(
+ ) : FastBitmapDrawableDelegate {
+ 
+     private val colorFg = constantState.colorFg
++    private val strokeColor = constantState.strokeColor
++    private val strokeWidthPx = constantState.strokeWidthPx
++    private var drawableAlpha = 255
++    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++        style = Paint.Style.STROKE
++    }
+ 
+     // The foreground/monochrome icon for the app
+     private val monoIcon = constantState.mono
+@@ -59,18 +67,30 @@ class ThemedIconDelegate(
+         bounds: Rect,
+         paint: Paint,
+     ) {
+-        // BlueOS 0.8: no shadow under a plate «Точно как у виджетов» — it showed through the see-through plate as a
+-        // darker spot, and the widget cards have none
+-        if (!blueOSExact) canvas.drawBitmap(iconShape.shadowLayer, null, bounds, paint)
++        // BlueOS 1.0: no drop shadow under translucent or widget-matched plates (widgets have none).
++        if (!blueOSExact && Color.alpha(paint.color) >= 250) {
++            canvas.drawBitmap(iconShape.shadowLayer, null, bounds, paint)
++        }
+ 
+         canvas.resizeToContentSize(bounds, iconShape.pathSize.toFloat()) {
+             clipPath(iconShape.path)
+             drawPaint(paint)
+             drawBitmap(monoIcon, null, shapeBounds, monoPaint)
++            if (strokeColor != 0 && strokeWidthPx > 0f) {
++                val scale = (minOf(bounds.width(), bounds.height()) * ICON_VISIBLE_AREA_FACTOR) /
++                    iconShape.pathSize.toFloat()
++                if (scale > 0f) {
++                    strokePaint.strokeWidth = (strokeWidthPx * 2f) / scale
++                    strokePaint.color = strokeColor
++                    strokePaint.alpha = (Color.alpha(strokeColor) * drawableAlpha) / 255
++                    drawPath(iconShape.path, strokePaint)
++                }
++            }
+         }
+     }
+ 
+     override fun setAlpha(alpha: Int) {
++        drawableAlpha = alpha
+         monoPaint.alpha = alpha
+     }
+ 
+@@ -93,63 +113,118 @@ class ThemedIconDelegate(
+          */
+         /** 0.8: the plate is «Точно как у виджетов» (blueos_icon_material = -2): set by [getColors]. */
+         @Volatile private var blueOSExact = false
++        /** 1.0: true when icon plates follow widget materials (-2 exact or -1 like widgets). */
++        @Volatile var blueOSWidgetMode = false
+ 
+-        private fun blueOSDark(context: Context) = (context.resources.configuration.uiMode and
+-            android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
++        private fun blueOSDark(context: Context) =
++            (android.content.res.Resources.getSystem().configuration.uiMode and
++                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
++                android.content.res.Configuration.UI_MODE_NIGHT_YES
+ 
+-        /**
+-         * BlueOS 0.8 «Точно как у виджетов»: the widget card's own colour (surface container) with the widgets'
+-         * material and transparency slider, the same formulas as Launcher3 BlueOSMaterial (the blur under it is
+-         * drawn by BubbleTextView). Strokes of glass / outline are left out: a plate has no border.
+-         */
+-        private fun blueOSExactPlate(context: Context): Int {
++        private fun blueOSOwnOrCustom(context: Context, key: String): Int {
+             val cr = context.contentResolver
+-            val dark = blueOSDark(context)
+-            val card = context.getColor(if (dark) android.R.color.system_surface_container_dark
+-                else android.R.color.system_surface_container_light)
+-            val o = 1f - android.provider.Settings.Secure.getInt(cr, "blueos_widget_transparency", 15)
+-                .coerceIn(0, 100) / 100f
+-            fun alpha(color: Int, a: Float) = (color and 0x00ffffff) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
+-            return when (android.provider.Settings.Secure.getInt(cr, "blueos_widget_material", 0)) {
+-                1 -> alpha(card, 0.65f * o)
+-                2 -> card
+-                3 -> alpha(card, 0.53f * o)
+-                4 -> {
+-                    val acc = context.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
+-                    fun mix(a: Int, b: Int) = (a * 0.26f + b * 0.74f).toInt()
+-                    alpha(android.graphics.Color.rgb(
+-                        mix(android.graphics.Color.red(acc), android.graphics.Color.red(card)),
+-                        mix(android.graphics.Color.green(acc), android.graphics.Color.green(card)),
+-                        mix(android.graphics.Color.blue(acc), android.graphics.Color.blue(card))), o)
++            val own = android.provider.Settings.Secure.getInt(cr, key + "_own", 0)
++            val base = if (own != 0) own else android.provider.Settings.Secure.getInt(cr, "blueos_color_custom", 0xFF128AFA.toInt())
++            return base or 0xFF000000.toInt()
++        }
++
++        private fun blueOSHomeAccent(context: Context, dark: Boolean): Int {
++            val cr = context.contentResolver
++            return when (android.provider.Settings.Secure.getInt(cr, "blueos_color_home_accent", 2)) {
++                3 -> context.getColor(
++                    if (dark) android.R.color.system_secondary_dark else android.R.color.system_secondary_light
++                )
++                4 -> context.getColor(
++                    if (dark) android.R.color.system_tertiary_dark else android.R.color.system_tertiary_light
++                )
++                5 -> {
++                    val raw = blueOSOwnOrCustom(context, "blueos_color_home_accent")
++                    val hct = FloatArray(3)
++                    androidx.core.graphics.ColorUtils.colorToM3HCT(raw, hct)
++                    when {
++                        dark && hct[2] < 50f -> androidx.core.graphics.ColorUtils.M3HCTToColor(hct[0], hct[1], 50f)
++                        !dark && hct[2] > 62f -> androidx.core.graphics.ColorUtils.M3HCTToColor(hct[0], hct[1], 62f)
++                        else -> raw
++                    }
++                }
++                else -> context.getColor(
++                    if (dark) android.R.color.system_primary_dark else android.R.color.system_primary_light
++                )
++            }
++        }
++
++        private fun blueOSWidgetCardBase(context: Context, dark: Boolean): Pair<Int, Int> {
++            val cr = context.contentResolver
++            val autoCard = context.getColor(
++                if (dark) android.R.color.system_surface_container_dark
++                else android.R.color.system_surface_container_light
++            )
++            val autoOnS = context.getColor(
++                if (dark) android.R.color.system_on_surface_dark
++                else android.R.color.system_on_surface_light
++            )
++            val mode = android.provider.Settings.Secure.getInt(cr, "blueos_color_widget_bg", 0)
++            return when (mode) {
++                1 -> {
++                    val acc = blueOSHomeAccent(context, dark)
++                    fun mix(a: Int, b: Int) = (a * 0.24f + b * 0.76f).toInt()
++                    Color.rgb(
++                        mix(Color.red(acc), Color.red(autoCard)),
++                        mix(Color.green(acc), Color.green(autoCard)),
++                        mix(Color.blue(acc), Color.blue(autoCard)),
++                    ) to autoOnS
++                }
++                2 -> 0xFF14151A.toInt() to 0xFFF2F4F8.toInt()
++                3 -> 0xFFF4F5F8.toInt() to 0xFF1A1C1E.toInt()
++                5 -> {
++                    val c = blueOSOwnOrCustom(context, "blueos_color_widget_bg")
++                    val onS = if (lum(c) < 0.36) 0xFFF2F4F8.toInt() else 0xFF1A1C1E.toInt()
++                    c to onS
+                 }
+-                else -> alpha(card, o)
++                else -> autoCard to autoOnS
+             }
+         }
+ 
+-        private fun blueOSPlate(context: Context, base: Int): Int {
++        private data class BlueOSPlateSpec(val fill: Int, val stroke: Int = 0, val strokeWidthPx: Float = 0f)
++
++        /**
++         * BlueOS 1.0: unified widget-material formula for app icon plates (identical to BlueOSSurfaceMaterial.resolve).
++         */
++        private fun blueOSPlateSpec(
++            context: Context,
++            material: Int,
++            useWidgetTransparency: Boolean,
++        ): BlueOSPlateSpec {
+             val cr = context.contentResolver
+-            var m = android.provider.Settings.Secure.getInt(cr, "blueos_icon_material", -1)
+-            if (m == -1) m = android.provider.Settings.Secure.getInt(cr, "blueos_widget_material", 0)
+-            val opacity = 1f - android.provider.Settings.Secure.getInt(cr, "blueos_icon_transparency", 0)
+-                .coerceIn(0, 100) / 100f
+-            fun alpha(color: Int, a: Float) =
+-                (color and 0x00ffffff) or ((a * opacity * android.graphics.Color.alpha(color)).toInt() shl 24)
+-            return when (m) {
+-                1 -> alpha(base, 0.38f)
+-                3 -> alpha(base, 0.12f)
++            val dark = blueOSDark(context)
++            val (card, onS) = blueOSWidgetCardBase(context, dark)
++            val tKey = if (useWidgetTransparency) "blueos_widget_transparency" else "blueos_icon_transparency"
++            val tDef = if (useWidgetTransparency) 15 else 0
++            val o = 1f - android.provider.Settings.Secure.getInt(cr, tKey, tDef).coerceIn(0, 100) / 100f
++            val dp = context.resources.displayMetrics.density
++            fun alpha(color: Int, a: Float) = (color and 0x00ffffff) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
++            val strokeOn = android.provider.Settings.Secure.getInt(cr, "blueos_icon_stroke", 1) != 0
++            val spec = when (material) {
++                1 -> BlueOSPlateSpec(alpha(card, 0.65f * o), alpha(onS, 0.30f), 1.25f * dp)
++                2 -> BlueOSPlateSpec(card)
++                3 -> BlueOSPlateSpec(alpha(card, 0.24f * o), alpha(onS, 0.65f), 1.85f * dp)
+                 4 -> {
+-                    val dark = (context.resources.configuration.uiMode and
+-                        android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+-                        android.content.res.Configuration.UI_MODE_NIGHT_YES
+-                    val acc = context.getColor(
+-                        if (dark) android.R.color.system_accent1_300 else android.R.color.system_accent1_200)
+-                    alpha(android.graphics.Color.rgb(
+-                        (android.graphics.Color.red(acc) * 0.38f + android.graphics.Color.red(base) * 0.62f).toInt(),
+-                        (android.graphics.Color.green(acc) * 0.38f + android.graphics.Color.green(base) * 0.62f).toInt(),
+-                        (android.graphics.Color.blue(acc) * 0.38f + android.graphics.Color.blue(base) * 0.62f).toInt()), 1f)
++                    val acc = blueOSHomeAccent(context, dark)
++                    fun mix(a: Int, b: Int) = (a * 0.26f + b * 0.74f).toInt()
++                    BlueOSPlateSpec(
++                        alpha(
++                            Color.rgb(
++                                mix(Color.red(acc), Color.red(card)),
++                                mix(Color.green(acc), Color.green(card)),
++                                mix(Color.blue(acc), Color.blue(card)),
++                            ),
++                            o,
++                        )
++                    )
+                 }
+-                else -> alpha(base, 1f)
++                else -> BlueOSPlateSpec(alpha(card, o))
+             }
++            return if (strokeOn) spec else spec.copy(stroke = 0, strokeWidthPx = 0f)
+         }
+ 
+         /**
+@@ -158,15 +233,17 @@ class ThemedIconDelegate(
+          * 3 second, 4 third palette colour.
+          */
+         private fun blueOSGlyph(context: Context, stock: Int): Int {
+-            val dark = (context.resources.configuration.uiMode and
+-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+-                android.content.res.Configuration.UI_MODE_NIGHT_YES
++            val dark = blueOSDark(context)
+             fun c(light: Int, night: Int) = context.getColor(if (dark) night else light)
+             return when (android.provider.Settings.Secure.getInt(context.contentResolver, "blueos_color_icons", 2)) {
+-                0 -> c(android.R.color.system_on_surface_light, android.R.color.system_on_surface_dark)
++                0 -> blueOSWidgetCardBase(context, dark).second
+                 3 -> c(android.R.color.system_secondary_light, android.R.color.system_secondary_dark)
+                 4 -> c(android.R.color.system_tertiary_light, android.R.color.system_tertiary_dark)
+-                else -> stock
++                5 -> blueOSOwnOrCustom(context, "blueos_color_icons")
++                else -> {
++                    val accentRole = android.provider.Settings.Secure.getInt(context.contentResolver, "blueos_color_home_accent", 2)
++                    if (accentRole == 2) stock else blueOSHomeAccent(context, dark)
++                }
+             }
+         }
+ 
+@@ -220,25 +297,42 @@ class ThemedIconDelegate(
+         @JvmStatic
+         fun getColors(context: Context): ColorList {
+             val res = context.resources
++            val cr = context.contentResolver
+             val glyph = blueOSGlyph(context, res.getColor(R.color.themed_icon_color))
+-            blueOSExact = android.provider.Settings.Secure.getInt(context.contentResolver, "blueos_icon_material", -1) == -2
+-            // «Точно как у виджетов»: denser only when the glyph would really vanish (2:1), so the plates stay
+-            // the widgets' see-through card over the blur, like the widgets' own text
+-            val plate = if (blueOSExact) blueOSReadable(context, blueOSExactPlate(context), glyph, 2.0)
+-                else blueOSReadable(context, blueOSPlate(context, res.getColor(R.color.themed_icon_background_color)), glyph)
++            val iconMat = android.provider.Settings.Secure.getInt(cr, "blueos_icon_material", -1)
++            blueOSExact = iconMat == -2
++            blueOSWidgetMode = iconMat == -2 || iconMat == -1
++            val wm = android.provider.Settings.Secure.getInt(cr, "blueos_widget_material", 0)
++            val spec = when (iconMat) {
++                -2 -> blueOSPlateSpec(context, wm, useWidgetTransparency = true)
++                -1 -> blueOSPlateSpec(context, wm, useWidgetTransparency = false)
++                else -> blueOSPlateSpec(context, if (iconMat == 0) 2 else iconMat, useWidgetTransparency = false)
++            }
++            val adaptiveBg = if (blueOSWidgetMode || Color.alpha(spec.fill) < 250) {
++                spec.fill
++            } else {
++                res.getColor(R.color.themed_icon_adaptive_background_color)
++            }
+             return ColorList(
+-                iconBackgroundColor = plate,
++                iconBackgroundColor = spec.fill,
+                 iconForegroundColor = glyph,
+-                iconAdaptiveBackgroundColor =
+-                    res.getColor(R.color.themed_icon_adaptive_background_color),
++                iconAdaptiveBackgroundColor = adaptiveBg,
+                 badgeBackgroundColor = res.getColor(R.color.themed_badge_icon_background_color),
+                 badgeForegroundColor = res.getColor(R.color.themed_badge_icon_color),
++                iconStrokeColor = spec.stroke,
++                iconStrokeWidthPx = spec.strokeWidthPx,
+             )
+         }
+     }
+ }
+ 
+-class ThemedIconInfo(val mono: Bitmap, val colorBg: Int, val colorFg: Int) : DelegateFactory {
++class ThemedIconInfo(
++    val mono: Bitmap,
++    val colorBg: Int,
++    val colorFg: Int,
++    val strokeColor: Int = 0,
++    val strokeWidthPx: Float = 0f,
++) : DelegateFactory {
+ 
+     override fun newDelegate(
+         bitmapInfo: BitmapInfo,
+@@ -254,4 +348,6 @@ data class ColorList(
+     val iconAdaptiveBackgroundColor: Int,
+     val badgeBackgroundColor: Int,
+     val badgeForegroundColor: Int,
++    val iconStrokeColor: Int = 0,
++    val iconStrokeWidthPx: Float = 0f,
+ )
+diff --git a/weathereffects/graphics/assets/shaders/clouds_effect.agsl b/weathereffects/graphics/assets/shaders/clouds_effect.agsl
+index 2f38e38..b475050 100644
+--- a/weathereffects/graphics/assets/shaders/clouds_effect.agsl
++++ b/weathereffects/graphics/assets/shaders/clouds_effect.agsl
+@@ -25,8 +25,10 @@ uniform half screenAspectRatio;
+ uniform half2 screenSize;
+ uniform half pixelDensity;
+ uniform half intensity;
++uniform float hasForeground;
+ uniform mat3 transformMatrixBitmap;
+ uniform mat3 transformMatrixWeather;
++uniform float4 effectTint;
+ 
+ #include "shaders/constants.agsl"
+ #include "shaders/utils.agsl"
+@@ -54,6 +56,9 @@ vec3 drawGrid(vec3 color, float x, float y) {
+ }
+ 
+ vec4 drawClouds(vec2 uv, float dither1, float dither2, vec2 time1, vec2 time2, float far) {
++    if (uv.y >= 0.7) {
++        return vec4(0.0);
++    }
+     vec4 fogTexture = fog.eval(
+         0.75 * fogSize * (uv + dither1) +
+         // Moves UV based on time.
+@@ -78,9 +83,9 @@ vec4 drawClouds(vec2 uv, float dither1, float dither2, vec2 time1, vec2 time2, f
+         cloudsTexture.g * fogTexture.g -
+         (0.8 - intensity));
+ 
+-    const vec3 shadowColor = vec3(0.3, 0.3, 0.37);
+-    const vec3 highlightColor = vec3(0.95, 0.95, 0.99);
+-    const vec3 lightBlueGreyColor = vec3(0.6, 0.6, 0.65);
++    vec3 shadowColor = effectTint.a > 0.5 ? effectTint.rgb * 0.36 : vec3(0.3, 0.3, 0.37);
++    vec3 highlightColor = effectTint.a > 0.5 ? mix(effectTint.rgb, vec3(1.0), 0.18) : vec3(0.95, 0.95, 0.99);
++    vec3 lightBlueGreyColor = effectTint.a > 0.5 ? effectTint.rgb * 0.68 : vec3(0.6, 0.6, 0.65);
+     // Fade the clouds at the bottom.
+     // adds some color texture to the clouds.
+     vec3 color = mix(shadowColor, highlightColor, cloudsShape);
+@@ -103,20 +108,25 @@ vec4 main(float2 fragCoord) {
+     vec2 timeForeground = vec2(time.x, time.y);
+     vec2 timeBackground = vec2(time.z, time.w);
+ 
+-    float foregroundAlpha = foreground.eval(adjustedCoord).a;
+     vec4 bgd = background.eval(adjustedCoord);
+-    vec4 fgd =  vec4(bgd.rgb * foregroundAlpha, foregroundAlpha);
+ 
+-    float dither1 = triangleNoise((fragCoord) * pixelDensity) * 0.006;
+-    float dither2 = triangleNoise((fragCoord) * pixelDensity) * 0.006;
++    float dither = triangleNoise((fragCoord) * pixelDensity) * 0.006;
+     // set background color as the starting layer.
+     vec4 color = bgd;
+     vec2 offset = vec2(0.4, 0.);
+ 
+-    vec4 clouds = drawClouds(1.5 * (uv - offset) - 0.25, dither1, dither2, 612 + timeBackground * 0.647, 323 + timeForeground * 0.687, 0.45);
+-    color.rgb = normalBlendNotPremultiplied(color.rgb, clouds.rgb, clouds.a * 0.8);
+-    clouds = drawClouds(uv + 0.2, dither1, dither2, timeBackground, timeForeground, 1.);
+-    color.rgb = normalBlendNotPremultiplied(color.rgb, clouds.rgb, clouds.a);
+-    color.rgb = normalBlend(color.rgb, fgd.rgb, fgd.a);
++    vec4 clouds = drawClouds(1.5 * (uv - offset) - 0.25, dither, dither, 612 + timeBackground * 0.647, 323 + timeForeground * 0.687, 0.45);
++    if (clouds.a > 0.0) {
++        color.rgb = normalBlendNotPremultiplied(color.rgb, clouds.rgb, clouds.a * 0.8);
++    }
++    clouds = drawClouds(uv + 0.2, dither, dither, timeBackground, timeForeground, 1.);
++    if (clouds.a > 0.0) {
++        color.rgb = normalBlendNotPremultiplied(color.rgb, clouds.rgb, clouds.a);
++    }
++    if (hasForeground > 0.5) {
++        float foregroundAlpha = foreground.eval(adjustedCoord).a;
++        vec4 fgd = vec4(bgd.rgb * foregroundAlpha, foregroundAlpha);
++        color.rgb = normalBlend(color.rgb, fgd.rgb, fgd.a);
++    }
+     return color;
+ }
+\ No newline at end of file
+diff --git a/weathereffects/graphics/assets/shaders/fog_effect.agsl b/weathereffects/graphics/assets/shaders/fog_effect.agsl
+index 4652e79..133efec 100644
+--- a/weathereffects/graphics/assets/shaders/fog_effect.agsl
++++ b/weathereffects/graphics/assets/shaders/fog_effect.agsl
+@@ -25,8 +25,10 @@ uniform half screenAspectRatio;
+ uniform half2 screenSize;
+ uniform half pixelDensity;
+ uniform half intensity;
++uniform float hasForeground;
+ uniform mat3 transformMatrixBitmap;
+ uniform mat3 transformMatrixWeather;
++uniform float4 effectTint;
+ 
+ #include "shaders/constants.agsl"
+ #include "shaders/utils.agsl"
+@@ -49,22 +51,28 @@ vec4 main(float2 fragCoord) {
+      */
+     float2 adjustedCoord = transformPoint(transformMatrixBitmap, fragCoord);
+     float2 uv = transformPoint(transformMatrixWeather, fragCoord) / screenSize;
+-    uv.y /= screenAspectRatio;
++    float2 uvAspect = vec2(uv.x, uv.y / screenAspectRatio);
+ 
+-    // Sample foreground alpha (used as a mask) and background color at the adjusted coordinate.
+-    float fgdAlpha = foreground.eval(adjustedCoord).a;
++    // Sample background color (and foreground alpha only when a cutout foreground exists).
+     vec4 bgd = background.eval(adjustedCoord);
+ 
+     // Adjusts contrast and brightness.
+     float noise = 0.025 * triangleNoise(fragCoord.xy + vec2(12.31, 1024.1241));
+     bgd.rgb = imageRangeConversion(bgd.rgb, 0.8, 0.02, noise, intensity);
+ 
++    vec3 curFogScrim = effectTint.a > 0.5 ? effectTint.rgb * 0.22 : fogScrimColor;
++    vec3 curFogColor = effectTint.a > 0.5 ? effectTint.rgb : fogColor;
++
+     // Construct the final foreground: masked background color with the sampled alpha.
+-    vec4 fgd = vec4(bgd.rgb * fgdAlpha, fgdAlpha);
++    vec4 fgd = vec4(0.0);
++    if (hasForeground > 0.5) {
++        float fgdAlpha = foreground.eval(adjustedCoord).a;
++        fgd = vec4(bgd.rgb * fgdAlpha, fgdAlpha);
++        fgd.rgb = mix(fgd.rgb, curFogScrim, 0.12 * intensity * fgd.a);
++    }
+ 
+-    // Blend them with constant solid fog color.
+-    bgd.rgb = mix(bgd.rgb, fogScrimColor, 0.14 * intensity * bgd.a);
+-    fgd.rgb = mix(fgd.rgb, fogScrimColor, 0.12 * intensity * fgd.a);
++    // Blend background with constant solid fog color.
++    bgd.rgb = mix(bgd.rgb, curFogScrim, 0.14 * intensity * bgd.a);
+     /* Add first layer: background. */
+     // set background color as the starting layer.
+     vec4 color = bgd;
+@@ -75,40 +83,21 @@ vec4 main(float2 fragCoord) {
+ 
+     // The furthest fog layer in the background.
+     vec4 bgdFogFar = fog.eval(
+-        fogSize * uv +
++        fogSize * uvAspect +
+         // Moves UV based on time.
+         vec2(timeBackground * 1.5) +
+         // Adds sampling dithering.
+         vec2(bgdDither * 14));
+ 
+-    // The furthest fog layer in the background.
+-    vec4 bgdFogClose = fog.eval(
+-        0.5 * fogSize * uv +
+-        // Moves UV based on time.
+-        vec2(timeBackground * 5.5) +
+-        // Adds sampling dithering.
+-        vec2(bgdDither * 40));
+-
+     float fgdDither = triangleNoise((fragCoord + 0.003 * timeForeground) * pixelDensity) * 0.09;
+     vec4 fgdFogFar = clouds.eval(
+-        0.5 * cloudsSize * uv +
++        0.5 * cloudsSize * uvAspect +
+         // Moves UV based on time.
+         vec2(timeForeground * 15.) +
+         // Adds distosions based on noise.
+         vec2(bgdFogFar.b * 20., bgdFogFar.g * 2) +
+         // Adds sampling dithering.
+         vec2(fgdDither * 12));
+-    vec4 fgdFogClose = clouds.eval(
+-        0.5 * cloudsSize * uv +
+-        // moves UV based on time.
+-        vec2(timeForeground * 32.) +
+-        // Adds distosions based on noise.
+-        vec2(bgdFogFar.g * 2., bgdFogFar.b * 10) +
+-        // Adds sampling dithering.
+-        vec2(fgdDither * 22));
+-
+-    // Undo aspect ratio adjustment.
+-    uv.y *= screenAspectRatio;
+ 
+     /* Add second layer: background fog (far or 1, and close or 2). */
+     // background, layer 1.
+@@ -125,10 +114,16 @@ vec4 main(float2 fragCoord) {
+         bgdFogLayer1 = clamp(bgdFogLayer1, 0., 1.);
+         // Blend with background.
+         color.rgb =
+-            normalBlendNotPremultiplied(color.rgb, fogColor * 0.8, bgdFogLayer1 * intensity);
++            normalBlendNotPremultiplied(color.rgb, curFogColor * 0.8, bgdFogLayer1 * intensity);
+     }
+ 
+     if (uv.y > 0.23 && uv.y < 0.87) {
++        vec4 bgdFogClose = fog.eval(
++            0.5 * fogSize * uvAspect +
++            // Moves UV based on time.
++            vec2(timeBackground * 5.5) +
++            // Adds sampling dithering.
++            vec2(bgdDither * 40));
+         // background, layer 2.
+         float fbmSimplexWorley = bgdFogClose.g * 0.625 + bgdFogClose.b * 0.3755;
+         float bgFogloseCombined = smoothstep(0.88 * fbmSimplexWorley, 1., bgdFogClose.r);
+@@ -142,12 +137,14 @@ vec4 main(float2 fragCoord) {
+         bgdFogLayer2 = clamp(bgdFogLayer2, 0., 1.);
+         // Blend with background.
+         color.rgb =
+-            normalBlendNotPremultiplied(color.rgb, fogColor * 0.85, bgdFogLayer2 * intensity);
++            normalBlendNotPremultiplied(color.rgb, curFogColor * 0.85, bgdFogLayer2 * intensity);
+     }
+ 
+     /* Add third layer: foreground. */
+-    // Add the foreground. Any effect from here will be in front of the subject.
+-    color.rgb = normalBlend(color.rgb, fgd.rgb, fgd.a);
++    if (hasForeground > 0.5) {
++        // Add the foreground. Any effect from here will be in front of the subject.
++        color.rgb = normalBlend(color.rgb, fgd.rgb, fgd.a);
++    }
+ 
+     /* Add fourth layer: foreground fog (far or 1, and close or 2). */
+     // foreground fog, layer 1.
+@@ -163,9 +160,17 @@ vec4 main(float2 fragCoord) {
+         fgdFogLayer1 += 0.6 * fgdDither;
+         fgdFogLayer1 = clamp(fgdFogLayer1, 0., 1.);
+         color.rgb =
+-            normalBlendNotPremultiplied(color.rgb, fogColor * 0.9, fgdFogLayer1 * intensity);
++            normalBlendNotPremultiplied(color.rgb, curFogColor * 0.9, fgdFogLayer1 * intensity);
+     }
+     if (uv.y > 0.25) {
++        vec4 fgdFogClose = clouds.eval(
++            0.5 * cloudsSize * uvAspect +
++            // moves UV based on time.
++            vec2(timeForeground * 32.) +
++            // Adds distosions based on noise.
++            vec2(bgdFogFar.g * 2., bgdFogFar.b * 10) +
++            // Adds sampling dithering.
++            vec2(fgdDither * 22));
+         // Foreground fog, layer 2.
+         fogHeightVariation = 0.05 * sin(uv.x * 2. + timeForeground.y * 0.5);
+         float fgdFogLayer2 =
+@@ -177,7 +182,7 @@ vec4 main(float2 fragCoord) {
+         fgdFogLayer2 *= 1.4;
+         fgdFogLayer2 += 0.6 * fgdDither;
+         fgdFogLayer2 = clamp(fgdFogLayer2, 0., 1.);
+-        color.rgb = normalBlendNotPremultiplied(color.rgb, fogColor, fgdFogLayer2 * intensity);
++        color.rgb = normalBlendNotPremultiplied(color.rgb, curFogColor, fgdFogLayer2 * intensity);
+     }
+     return color;
+ }
+\ No newline at end of file
+diff --git a/weathereffects/graphics/assets/shaders/rain_shower_layer.agsl b/weathereffects/graphics/assets/shaders/rain_shower_layer.agsl
+index 0d7fd1e..7db6a25 100644
+--- a/weathereffects/graphics/assets/shaders/rain_shower_layer.agsl
++++ b/weathereffects/graphics/assets/shaders/rain_shower_layer.agsl
+@@ -22,8 +22,10 @@ uniform float screenAspectRatio;
+ uniform float gridScale;
+ uniform float2 screenSize;
+ uniform half intensity;
++uniform float hasForeground;
+ uniform mat3 transformMatrixBitmap;
+ uniform mat3 transformMatrixWeather;
++uniform float4 effectTint;
+ 
+ #include "shaders/constants.agsl"
+ #include "shaders/utils.agsl"
+@@ -86,8 +88,7 @@ vec4 main(float2 fragCoord) {
+     // Calculate uv for snow based on transformed coordinates
+     float2 uv = transformPoint(transformMatrixWeather, fragCoord) / screenSize;
+ 
+-    // Sample foreground alpha (used as a mask) and background color.
+-    float foregroundAlpha = foreground.eval(uvTexture).a;
++    // Sample background color (and foreground alpha only when a cutout foreground exists).
+     vec4 color = background.eval(uvTexture);
+ 
+     // Adjusts contrast and brightness.
+@@ -95,12 +96,19 @@ vec4 main(float2 fragCoord) {
+     color.rgb = imageRangeConversion(color.rgb, 0.84, 0.02, noise, intensity);
+ 
+     // Construct the final color: masked background using foreground's alpha.
+-    vec4 colorForeground = vec4(color.rgb * foregroundAlpha, foregroundAlpha);
++    vec4 colorForeground = vec4(0.0);
++    if (hasForeground > 0.5) {
++        float foregroundAlpha = foreground.eval(uvTexture).a;
++        colorForeground = vec4(color.rgb * foregroundAlpha, foregroundAlpha);
++    }
+ 
+     // Add rotation for the rain (as a default sin(time * 0.05) can be used).
+     float variation = wiggle(time - uv.y * 1.1, 0.10);
+     vec2 uvRot = rotateAroundPoint(uv, vec2(0.5, -1.42), variation * PI / 9.);
+ 
++    vec3 curHighlight = effectTint.a > 0.5 ? effectTint.rgb : highlightColor;
++    vec3 curDropTint = effectTint.a > 0.5 ? effectTint.rgb : dropTint;
++
+     // 1.1. Generate a layer of rain behind the subject.
+     Rain rain = generateRain(
+           uvRot,
+@@ -109,7 +117,7 @@ vec4 main(float2 fragCoord) {
+           /* Grid size = */ vec2(20.0, 2.0) * gridScale,
+           intensity);
+ 
+-    color.rgb = mix(color.rgb, highlightColor, rainVisibility * rain.dropMask);
++    color.rgb = mix(color.rgb, curHighlight, rainVisibility * rain.dropMask);
+ 
+     // 1.2. Generate mid layer of rain behind the subject.
+     rain = generateRain(
+@@ -120,13 +128,15 @@ vec4 main(float2 fragCoord) {
+           intensity);
+ 
+     // 1.3. Blend those layers.
+-    color.rgb = mix(color.rgb, highlightColor, rainVisibility * rain.dropMask);
++    color.rgb = mix(color.rgb, curHighlight, rainVisibility * rain.dropMask);
+ 
+-    // 1.4. Blend with the foreground. Any effect from here will be in front of the subject.
+-    color.rgb = normalBlend(color.rgb, colorForeground.rgb, colorForeground.a);
++    if (hasForeground > 0.5) {
++        // 1.4. Blend with the foreground. Any effect from here will be in front of the subject.
++        color.rgb = normalBlend(color.rgb, colorForeground.rgb, colorForeground.a);
+ 
+-    // 1.5. Draw splashes
+-    color.rgb = drawSplashes(uv, fragCoord, color.rgb);
++        // 1.5. Draw splashes
++        color.rgb = drawSplashes(uv, fragCoord, color.rgb);
++    }
+ 
+     // 1.6. Generate a layer of rain in front of the subject (bigger and faster).
+     rain = generateRain(
+@@ -137,7 +147,7 @@ vec4 main(float2 fragCoord) {
+           intensity);
+ 
+     // Closer rain drops are less visible.
+-    color.rgb = mix(color.rgb, highlightColor, 0.7 * rainVisibility * rain.dropMask);
++    color.rgb = mix(color.rgb, curHighlight, 0.7 * rainVisibility * rain.dropMask);
+ 
+     // 2. Generate glass rain layer.
+     // 2.0. Calculate UV and add a bit of noise so that the droplets are not perfect circles.
+@@ -182,37 +192,39 @@ vec4 main(float2 fragCoord) {
+     dropUvMasked = mix(dropUvMasked, staticRain.xy * staticRain.z, staticRain.z);
+ 
+     // 2.5. Distort uv for the rain drops and dropplets.
+-    float distortionDrop = -0.1;
+-    vec2 uvDiffractionOffsets =
+-        distortionDrop * dropUvMasked;
+-     vec2  s = screenSize;
+-    // Ensure the diffracted image in drops is not inverted.
+-    s.y *= -1;
+-
+-     vec3 sampledColor = background.eval(uvTexture + uvDiffractionOffsets * s).rgb;
+-    sampledColor = imageRangeConversion(sampledColor, 0.84, 0.02, noise, intensity);
+-    color.rgb = mix(color.rgb, sampledColor, max(dropMask, droppletsMask));
+-
+-    // 2.6. Add color tint to the rain drops.
+-    color.rgb = mix(
+-        color.rgb,
+-        dropTint,
+-        dropTintIntensity * smoothstep(0.7, 1., max(dropMask, droppletsMask)));
+-
+-    // 2.7. Add highlight to the drops.
+-    color.rgb = mix(
+-        color.rgb,
+-        highlightColor,
+-        highlightIntensity
+-            * smoothstep(0.05, 0.08, max(dropUvMasked * 1.7, droppletsUvMasked * 2.6)).x);
+-
+-    // 2.8. Add shadows to the drops.
+-    color.rgb = mix(
+-        color.rgb,
+-        contactShadowColor,
+-        dropShadowIntensity *
+-            smoothstep(0.055, 0.1, max(length(dropUvMasked * 1.7),
+-                length(droppletsUvMasked * 1.9))));
++    float glassMask = max(dropMask, droppletsMask);
++    if (glassMask > 0.001) {
++        float distortionDrop = -0.1;
++        vec2 uvDiffractionOffsets = distortionDrop * dropUvMasked;
++        vec2 s = screenSize;
++        // Ensure the diffracted image in drops is not inverted.
++        s.y *= -1;
++
++        vec3 sampledColor = background.eval(uvTexture + uvDiffractionOffsets * s).rgb;
++        sampledColor = imageRangeConversion(sampledColor, 0.84, 0.02, noise, intensity);
++        color.rgb = mix(color.rgb, sampledColor, glassMask);
++
++        // 2.6. Add color tint to the rain drops.
++        color.rgb = mix(
++            color.rgb,
++            curDropTint,
++            dropTintIntensity * smoothstep(0.7, 1., glassMask));
++
++        // 2.7. Add highlight to the drops.
++        color.rgb = mix(
++            color.rgb,
++            curHighlight,
++            highlightIntensity
++                * smoothstep(0.05, 0.08, max(dropUvMasked * 1.7, droppletsUvMasked * 2.6)).x);
++
++        // 2.8. Add shadows to the drops.
++        color.rgb = mix(
++            color.rgb,
++            contactShadowColor,
++            dropShadowIntensity *
++                smoothstep(0.055, 0.1, max(length(dropUvMasked * 1.7),
++                    length(droppletsUvMasked * 1.9))));
++    }
+ 
+     return color;
+ }
+diff --git a/weathereffects/graphics/assets/shaders/snow_effect.agsl b/weathereffects/graphics/assets/shaders/snow_effect.agsl
+index 5fc65ee..9caab99 100644
+--- a/weathereffects/graphics/assets/shaders/snow_effect.agsl
++++ b/weathereffects/graphics/assets/shaders/snow_effect.agsl
+@@ -22,10 +22,12 @@ uniform float time;
+ uniform float screenAspectRatio;
+ uniform float2 screenSize;
+ uniform float cellAspectRatio;
++uniform float hasForeground;
+ uniform mat3 transformMatrixBitmap;
+ uniform mat3 transformMatrixWeather;
+ uniform mat3 transformMatrixAccumulation;
+ uniform shader snowFlakeSamples;
++uniform float4 effectTint;
+ 
+ #include "shaders/constants.agsl"
+ #include "shaders/utils.agsl"
+@@ -58,28 +60,58 @@ vec4 main(float2 fragCoord) {
+     float2 adjustedUv = transformPoint(transformMatrixBitmap, fragCoord);
+     // Calculate uv for snow based on transformed coordinates
+     float2 weatherUv = transformPoint(transformMatrixWeather, fragCoord);
+-    float2 accumulationUv = transformPoint(transformMatrixAccumulation, fragCoord);
+     float2 uv = weatherUv / screenSize;
+-    float2 uvAdjusted = vec2(uv.x, uv.y / screenAspectRatio);
+ 
+     vec4 colorBackground = background.eval(adjustedUv);
+-    float foregroundAlpha = foreground.eval(adjustedUv).a;
+ 
+-     // Adjusts contrast and brightness.
++    // Adjusts contrast and brightness.
+     float noiseT = triangleNoise(fragCoord.xy + vec2(12.31, 1024.1241));
+     colorBackground.rgb =
+         imageRangeConversion(colorBackground.rgb, 0.88, 0.02, noiseT * 0.025, intensity);
+-    vec4 colorForeground = vec4(colorBackground.rgb * foregroundAlpha, foregroundAlpha);
++
++    vec4 curSnowColor = effectTint.a > 0.5 ? vec4(effectTint.rgb, snowColor.a) : snowColor;
++    vec4 curBgdTint = effectTint.a > 0.5 ? vec4(effectTint.rgb * 0.8, bgdTint.a) : bgdTint;
+ 
+     // 1. Draw background.
+     vec4 color = colorBackground;
+ 
+     // Add slight tint to the background.
+-    color.rgb = normalBlendNotPremultiplied(color.rgb, bgdTint.rgb, bgdTint.a * intensity);
++    color.rgb = normalBlendNotPremultiplied(color.rgb, curBgdTint.rgb, curBgdTint.a * intensity);
++
++    if (hasForeground > 0.5) {
++        float2 accumulationUv = transformPoint(transformMatrixAccumulation, fragCoord);
++        float foregroundAlpha = foreground.eval(adjustedUv).a;
++        vec4 colorForeground = vec4(colorBackground.rgb * foregroundAlpha, foregroundAlpha);
++
++        // 2. Generate snow layers behind the subject.
++        if (colorForeground.a == 0) {
++            for (float i = farthestSnowLayerIndex; i > midSnowLayerIndex; i--) {
++                Snow snow = generateSnow(
++                    uv,
++                    screenAspectRatio,
++                    time,
++                    gridSize,
++                    /* layer number = */ i,
++                    closestSnowLayerIndex,
++                    farthestSnowLayerIndex);
++
++                color.rgb =
++                    normalBlendNotPremultiplied(color.rgb, curSnowColor.rgb, curSnowColor.a * snow.flakeMask);
++            }
++        }
++
++        // 3. Add the foreground layer. Any effect from here will be in front of the subject.
++        color.rgb = normalBlend(color.rgb, colorForeground.rgb, colorForeground.a);
++
++        // 4. Add accumulated snow layer.
++        vec3 accSnow = accumulatedSnow.eval(accumulationUv).rgb;
++        float accSnowMask = smoothstep( (1.-intensity), 1.0, /* mask= */accSnow.r);
++        accSnowMask = map(accSnowMask, accSnow.g, 1., 0., 1.);
++        accSnowMask = map(accSnowMask, 0., 1., 0., accSnow.b);
++        color.rgb = normalBlendNotPremultiplied(color.rgb, curSnowColor.rgb, curSnowColor.a * accSnowMask);
+ 
+-    // 2. Generate snow layers behind the subject.
+-    if (colorForeground.a == 0) {
+-        for (float i = farthestSnowLayerIndex; i > midSnowLayerIndex; i--) {
++        // 5. Generate snow in front of the subject.
++        for (float i = midSnowLayerIndex; i >= closestSnowLayerIndex; i--) {
+             Snow snow = generateSnow(
+                 uv,
+                 screenAspectRatio,
+@@ -90,33 +122,22 @@ vec4 main(float2 fragCoord) {
+                 farthestSnowLayerIndex);
+ 
+             color.rgb =
+-                normalBlendNotPremultiplied(color.rgb, snowColor.rgb, snowColor.a * snow.flakeMask);
++                normalBlendNotPremultiplied(color.rgb, curSnowColor.rgb, curSnowColor.a * snow.flakeMask);
+         }
+-    }
++    } else {
++        for (float i = farthestSnowLayerIndex; i >= closestSnowLayerIndex; i--) {
++            Snow snow = generateSnow(
++                uv,
++                screenAspectRatio,
++                time,
++                gridSize,
++                /* layer number = */ i,
++                closestSnowLayerIndex,
++                farthestSnowLayerIndex);
+ 
+-    // 3. Add the foreground layer. Any effect from here will be in front of the subject.
+-    color.rgb = normalBlend(color.rgb, colorForeground.rgb, colorForeground.a);
+-
+-    // 4. Add accumulated snow layer.
+-    vec3 accSnow = accumulatedSnow.eval(accumulationUv).rgb;
+-    float accSnowMask = smoothstep( (1.-intensity), 1.0, /* mask= */accSnow.r);
+-    accSnowMask = map(accSnowMask, accSnow.g, 1., 0., 1.);
+-    accSnowMask = map(accSnowMask, 0., 1., 0., accSnow.b);
+-    color.rgb = normalBlendNotPremultiplied(color.rgb, snowColor.rgb, snowColor.a * accSnowMask);
+-
+-    // 5. Generate snow in front of the subject.
+-    for (float i = midSnowLayerIndex; i >= closestSnowLayerIndex; i--) {
+-        Snow snow = generateSnow(
+-            uv,
+-            screenAspectRatio,
+-            time,
+-            gridSize,
+-            /* layer number = */ i,
+-            closestSnowLayerIndex,
+-            farthestSnowLayerIndex);
+-
+-        color.rgb =
+-            normalBlendNotPremultiplied(color.rgb, snowColor.rgb, snowColor.a * snow.flakeMask);
++            color.rgb =
++                normalBlendNotPremultiplied(color.rgb, curSnowColor.rgb, curSnowColor.a * snow.flakeMask);
++        }
+     }
+ 
+     return color;
+diff --git a/weathereffects/graphics/assets/shaders/sun_effect.agsl b/weathereffects/graphics/assets/shaders/sun_effect.agsl
+index 083e910..ba5cf2c 100644
+--- a/weathereffects/graphics/assets/shaders/sun_effect.agsl
++++ b/weathereffects/graphics/assets/shaders/sun_effect.agsl
+@@ -20,8 +20,10 @@ uniform float screenAspectRatio;
+ uniform float2 screenSize;
+ uniform float time;
+ uniform float intensity;
++uniform float hasForeground;
+ uniform mat3 transformMatrixBitmap;
+ uniform mat3 transformMatrixWeather;
++uniform float4 effectTint;
+ 
+ 
+ #include "shaders/constants.agsl"
+@@ -76,7 +78,8 @@ vec3 addGodRays(
+     // Dithering.
+     rays -= triangleNoise(fragCoord.xy) * 0.025;
+     rays = clamp(rays, 0., 1.);
+-    vec3 raysColor = mix(godRaysColor, min(godRaysColor + 0.5, vec3(1)), smoothstep(0.15, 0.6, rays));
++    vec3 baseGodRays = effectTint.a > 0.5 ? effectTint.rgb : godRaysColor;
++    vec3 raysColor = mix(baseGodRays, min(baseGodRays + 0.5, vec3(1)), smoothstep(0.15, 0.6, rays));
+     return normalBlendNotPremultiplied(background.rgb, raysColor, smoothstep(0.1, 1., rays));
+ }
+ 
+@@ -115,10 +118,12 @@ vec4 main(float2 fragCoord) {
+     sunPos *= aspectRatioAdj;
+ 
+     vec4 color = background.eval(adjustedUv);
+-    float foregroundAlpha = foreground.eval(adjustedUv).a;
+-    vec4 colorForeground = vec4(color.rgb * foregroundAlpha, foregroundAlpha);
+-    // add foreground
+-    color.rgb = normalBlend(color.rgb, colorForeground.rgb, colorForeground.a);
++    if (hasForeground > 0.5) {
++        float foregroundAlpha = foreground.eval(adjustedUv).a;
++        vec4 colorForeground = vec4(color.rgb * foregroundAlpha, foregroundAlpha);
++        // add foreground
++        color.rgb = normalBlend(color.rgb, colorForeground.rgb, colorForeground.a);
++    }
+ 
+     // Calculate brightness from sunrays.
+     float brightnessSunray = checkBrightnessGodRaysAtCenter(sunPos, 10.0, 1.1, 0.9);
+@@ -130,10 +135,10 @@ vec4 main(float2 fragCoord) {
+ 
+     // Adjust color grading for shadows and highlights.
+     float lum = relativeLuminance(color.rgb);
+-    vec3 highlightColor = vec3(0.41, 0.69, 0.856);
++    vec3 highlightColor = effectTint.a > 0.5 ? mix(effectTint.rgb, vec3(1.0), 0.25) : vec3(0.41, 0.69, 0.856);
+     float highlightThres = 0.66;
+     float highlightBlend = 0.30 +  + brightnessSunray * 0.1;
+-    vec3 shadowColor = vec3(0.756, 0.69, 0.31);
++    vec3 shadowColor = effectTint.a > 0.5 ? effectTint.rgb * 0.72 : vec3(0.756, 0.69, 0.31);
+     float shadowThres = 0.33;
+     float shadowBlend = 0.2 + brightnessSunray * 0.1;
+ 
+diff --git a/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/WeatherEffect.kt b/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/WeatherEffect.kt
+index b8098e1..3c8860f 100644
+--- a/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/WeatherEffect.kt
++++ b/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/WeatherEffect.kt
+@@ -86,6 +86,9 @@ interface WeatherEffect {
+      */
+     fun setCustomCropMatrix(matrix: Matrix) {}
+ 
++    /** Sets an optional ARGB tint color for the weather effect (0 = default natural colors). */
++    fun setTintColor(color: Int) {}
++
+     companion object {
+         val DEFAULT_INTENSITY = 1f
+     }
+diff --git a/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/WeatherEffectBase.kt b/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/WeatherEffectBase.kt
+index 0b9745b..f078263 100644
+--- a/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/WeatherEffectBase.kt
++++ b/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/WeatherEffectBase.kt
+@@ -56,6 +56,9 @@ abstract class WeatherEffectBase(
+     protected val transformMatrixParallax: FloatArray = FloatArray(9)
+     protected var bitmapScale = getScaleFromMatrixValues(cropMatrix.values)
+     protected var elapsedTime: Float = 0f
++    private var currentTintColor: Int = 0
++    protected val hasForeground: Boolean
++        get() = foreground.width > 1 || foreground.height > 1
+ 
+     abstract val shader: RuntimeShader
+     abstract val colorGradingShader: RuntimeShader
+@@ -136,6 +139,24 @@ abstract class WeatherEffectBase(
+         colorGradingShader.setFloatUniform("intensity", colorGradingIntensity * intensity)
+     }
+ 
++    override fun setTintColor(color: Int) {
++        currentTintColor = color
++        applyTintUniform()
++        colorGradingShader.setInputShader("texture", shader)
++    }
++
++    protected fun applyTintUniform() {
++        val c = currentTintColor
++        if (c == 0) {
++            shader.setFloatUniform("effectTint", 0f, 0f, 0f, 0f)
++        } else {
++            val r = android.graphics.Color.red(c) / 255f
++            val g = android.graphics.Color.green(c) / 255f
++            val b = android.graphics.Color.blue(c) / 255f
++            shader.setFloatUniform("effectTint", r, g, b, 1f)
++        }
++    }
++
+     override fun setBitmaps(foreground: Bitmap?, background: Bitmap): Boolean {
+         if (this.foreground == foreground && this.background == background) {
+             return false
+@@ -160,6 +181,7 @@ abstract class WeatherEffectBase(
+             "foreground",
+             BitmapShader(this.foreground, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR),
+         )
++        shader.setFloatUniform("hasForeground", if (hasForeground) 1f else 0f)
+         adjustCropping()
+         return true
+     }
+@@ -177,6 +199,8 @@ abstract class WeatherEffectBase(
+ 
+         shader.setFloatUniform("screenSize", surfaceSize.width, surfaceSize.height)
+         shader.setFloatUniform("screenAspectRatio", GraphicsUtils.getAspectRatio(surfaceSize))
++        shader.setFloatUniform("hasForeground", if (hasForeground) 1f else 0f)
++        applyTintUniform()
+     }
+ 
+     private fun Matrix.setAndUpdateFloatArray(src: Matrix, targetFloatArray: FloatArray) {
+diff --git a/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/rain/RainEffect.kt b/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/rain/RainEffect.kt
+index 7915324..0ab1a30 100644
+--- a/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/rain/RainEffect.kt
++++ b/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/rain/RainEffect.kt
+@@ -63,14 +63,18 @@ class RainEffect(
+     // Outline buffer is set with bitmap size, so we need to multiply blur radius by scale to get
+     // consistent blur across different surface
+     private var outlineBuffer =
+-        FrameBuffer(background.width, background.height).apply {
+-            setRenderEffect(
+-                RenderEffect.createBlurEffect(
+-                    BLUR_RADIUS / bitmapScale,
+-                    BLUR_RADIUS / bitmapScale,
+-                    Shader.TileMode.CLAMP,
++        if (hasForeground) {
++            FrameBuffer(background.width, background.height).apply {
++                setRenderEffect(
++                    RenderEffect.createBlurEffect(
++                        BLUR_RADIUS / bitmapScale,
++                        BLUR_RADIUS / bitmapScale,
++                        Shader.TileMode.CLAMP,
++                    )
+                 )
+-            )
++            }
++        } else {
++            FrameBuffer(1, 1)
+         }
+     private val outlineBufferPaint = Paint().also { it.shader = rainConfig.outlineShader }
+ 
+@@ -103,18 +107,22 @@ class RainEffect(
+             return false
+         }
+         outlineBuffer.close()
+-        outlineBuffer = FrameBuffer(background.width, background.height)
+-
+-        bitmapScale = getScale(positionMatrix.matrix)
+-        // Different from snow effects, we only need to change blur radius when bitmaps change
+-        // it only gives the range of rain splashes and doesn't influence the visual effects
+-        outlineBuffer.setRenderEffect(
+-            RenderEffect.createBlurEffect(
+-                BLUR_RADIUS / bitmapScale,
+-                BLUR_RADIUS / bitmapScale,
+-                Shader.TileMode.CLAMP,
++        if (hasForeground) {
++            outlineBuffer = FrameBuffer(background.width, background.height)
++
++            bitmapScale = getScale(positionMatrix.matrix)
++            // Different from snow effects, we only need to change blur radius when bitmaps change
++            // it only gives the range of rain splashes and doesn't influence the visual effects
++            outlineBuffer.setRenderEffect(
++                RenderEffect.createBlurEffect(
++                    BLUR_RADIUS / bitmapScale,
++                    BLUR_RADIUS / bitmapScale,
++                    Shader.TileMode.CLAMP,
++                )
+             )
+-        )
++        } else {
++            outlineBuffer = FrameBuffer(1, 1)
++        }
+ 
+         updateTextureUniforms()
+         return true
+@@ -134,11 +142,18 @@ class RainEffect(
+ 
+     override fun updateTextureUniforms() {
+         super.updateTextureUniforms()
+-        rainConfig.outlineShader.setInputBuffer(
+-            "texture",
+-            BitmapShader(super.foreground, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR),
+-        )
+-        createOutlineBuffer()
++        if (hasForeground) {
++            rainConfig.outlineShader.setInputBuffer(
++                "texture",
++                BitmapShader(super.foreground, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR),
++            )
++            createOutlineBuffer()
++        } else {
++            rainConfig.rainShowerShader.setInputBuffer(
++                "outlineBuffer",
++                BitmapShader(blankBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
++            )
++        }
+     }
+ 
+     /**
+@@ -185,5 +200,6 @@ class RainEffect(
+     companion object {
+         const val MAX_RAIN_OUTLINE_THICKNESS = 11f
+         const val BLUR_RADIUS = 2f
++        private val blankBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ALPHA_8)
+     }
+ }
+diff --git a/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/snow/SnowEffect.kt b/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/snow/SnowEffect.kt
+index 4fd868b..8226d42 100644
+--- a/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/snow/SnowEffect.kt
++++ b/weathereffects/graphics/src/main/java/com/android/wallpaper/weathereffects/graphics/snow/SnowEffect.kt
+@@ -69,13 +69,16 @@ class SnowEffect(
+ 
+     // Use outlineFrameBuffer and outlineFrameBufferPaint to get foreground outline
+     // its process requires blur effects
+-    private var outlineFrameBuffer = FrameBuffer(background.width, background.height)
++    private var outlineFrameBuffer =
++        if (hasForeground) FrameBuffer(background.width, background.height) else FrameBuffer(1, 1)
+     private val outlineFrameBufferPaint =
+         Paint().also { it.shader = snowConfig.accumulatedSnowOutlineShader }
+     // accumulationFrameBuffer and accumulationFrameBufferPaint will get the result from
+     // outlineFrameBuffer and add noise to snow fluffiness
+     private var accumulationFrameBuffer =
+-        if (isPanAndZoomInExtendedWallpaperEffectsEnabled) {
++        if (!hasForeground) {
++            FrameBuffer(1, 1)
++        } else if (isPanAndZoomInExtendedWallpaperEffectsEnabled) {
+             FrameBuffer(background.width, background.height)
+         } else {
+             FrameBuffer(
+@@ -109,13 +112,15 @@ class SnowEffect(
+     private val snowFlakeSamplesPaint = Paint().also { it.shader = snowConfig.snowFlakeSamples }
+ 
+     init {
+-        outlineFrameBuffer.setRenderEffect(
+-            RenderEffect.createBlurEffect(
+-                BLUR_RADIUS / bitmapScale,
+-                BLUR_RADIUS / bitmapScale,
+-                Shader.TileMode.CLAMP,
++        if (hasForeground) {
++            outlineFrameBuffer.setRenderEffect(
++                RenderEffect.createBlurEffect(
++                    BLUR_RADIUS / bitmapScale,
++                    BLUR_RADIUS / bitmapScale,
++                    Shader.TileMode.CLAMP,
++                )
+             )
+-        )
++        }
+ 
+         updateTextureUniforms()
+         adjustCropping()
+@@ -124,7 +129,14 @@ class SnowEffect(
+         setIntensity(intensity)
+ 
+         // Generate accumulated snow at the end after we updated all the uniforms.
+-        generateAccumulatedSnow()
++        if (hasForeground) {
++            generateAccumulatedSnow()
++        } else {
++            snowConfig.shader.setInputBuffer(
++                "accumulatedSnow",
++                BitmapShader(blankBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
++            )
++        }
+         generateSnowFlakeSamples()
+     }
+ 
+@@ -177,10 +189,17 @@ class SnowEffect(
+             return false
+         }
+ 
+-        recreateFrameBuffers()
+-        // GenerateAccumulatedSnow needs foreground for accumulatedSnowShader, and needs frameBuffer
+-        // which is also changed with background
+-        generateAccumulatedSnow()
++        if (hasForeground) {
++            recreateFrameBuffers()
++            // GenerateAccumulatedSnow needs foreground for accumulatedSnowShader, and needs frameBuffer
++            // which is also changed with background
++            generateAccumulatedSnow()
++        } else {
++            snowConfig.shader.setInputBuffer(
++                "accumulatedSnow",
++                BitmapShader(blankBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
++            )
++        }
+         return true
+     }
+ 
+@@ -217,7 +236,7 @@ class SnowEffect(
+         val oldScale = bitmapScale
+         super.setPositionMatrix(matrix)
+         // Blur radius should change with scale because it decides the fluffiness of snow
+-        if (!isPanAndZoomInExtendedWallpaperEffectsEnabled) {
++        if (!isPanAndZoomInExtendedWallpaperEffectsEnabled && hasForeground) {
+             if (abs(bitmapScale - oldScale) > FLOAT_TOLERANCE) {
+                 recreateFrameBuffers()
+                 snowConfig.shader.setInputShader(

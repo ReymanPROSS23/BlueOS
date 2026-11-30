@@ -32,7 +32,7 @@ repo sync -j8
   <project path="vendor/blueos" name="BlueOS" remote="blueos" revision="main" />
 </manifest>
 ```
-`revision="main"` — самая свежая BlueOS. Нужна ровно версия из релиза — `revision="refs/tags/v0.9.0"`.
+`revision="main"` — самая свежая BlueOS. Нужна ровно версия из релиза — `revision="refs/tags/v1.0"`.
 
 Подключить BlueOS к сборке — одна строка:
 ```
@@ -73,6 +73,8 @@ source build/envsetup.sh
 
 **Подпись.** Подписывайте сборки своими ключами (wiki LineageOS: «Signing builds»). Ключи никому не отдавайте и не
 выкладывайте; потеряете их — следующие сборки не встанут поверх без сброса.
+
+OTA BlueOS 1.0 для Pixel 6a использует Android 14 GKI 6.1.162. Установленное ядро сообщает версию `6.1.162-android14-11-g7b58131aec77-ab16736902`. [Исходники ядра](https://android.googlesource.com/kernel/common/+/7b58131aec77682c068b072dd055e130cfc971f7).
 
 ## 5. Установка
 Как обычная LineageOS для вашего устройства: recovery из этой же сборки, затем `adb sideload <архив>`.

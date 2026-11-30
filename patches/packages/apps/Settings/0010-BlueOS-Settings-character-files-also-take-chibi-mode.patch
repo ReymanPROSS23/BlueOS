@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Sun, 8 Nov 2026 16:37:08 +0700
-Subject: [PATCH 10/18] BlueOS: Settings: character files also take chibi
+Subject: [PATCH 10/19] BlueOS: Settings: character files also take chibi
  models (.glb)
 
 Every glTF 2 .glb with a skin and the Cafe_Idle/Cafe_Walk animations in the picked folder or zip goes to /data/misc/blueos/chibi; others are reported as skipped.

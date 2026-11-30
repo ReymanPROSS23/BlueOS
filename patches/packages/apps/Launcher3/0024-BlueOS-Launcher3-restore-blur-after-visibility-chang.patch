@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: m89wppy <zhalin66@gmail.com>
+From: GDmio <zhalin66@gmail.com>
 Date: Mon, 16 Nov 2026 14:11:08 +0700
-Subject: [PATCH 24/24] BlueOS: Launcher3: restore blur after visibility
+Subject: [PATCH 24/25] BlueOS: Launcher3: restore blur after visibility
  changes
 
 Reapply blur bounds when the drawable is shown again. Android clears its path if bounds are set while it is hidden or transparent. Invalidate icon display lists on alpha crossings because their blur is drawn without a drawable callback.

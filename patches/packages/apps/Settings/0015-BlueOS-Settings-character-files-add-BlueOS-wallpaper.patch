@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: BlueOS <blueos@localhost>
 Date: Thu, 12 Nov 2026 14:51:39 +0700
-Subject: [PATCH 15/18] BlueOS: Settings: character files add BlueOS wallpapers
+Subject: [PATCH 15/19] BlueOS: Settings: character files add BlueOS wallpapers
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Change-Id: I9f38b3c8fed96aace5dd894927144c9d338976b0

@@ -1,21 +1,27 @@
 /*
- * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
+ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
  * SPDX-License-Identifier: Apache-2.0
  *
  * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
  * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
- * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
+ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
  */
 
 package org.blueos.arona
 
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaPlayer
+import android.provider.Settings
 import android.util.Log
 import java.io.File
 import java.nio.ByteOrder
@@ -40,8 +46,12 @@ object AronaReplies {
         fun text(lang: String) = when (lang) { "en" -> en; "ja" -> ja; else -> ru }
     }
 
-    /** 0.7.2: SIT = she sat down at her desk (the widget, a chip only), SIT_EXIT = tapped while sitting there. */
-    enum class Kind { TAP, PAT, WAKE, SLEEP, SLEEP_WAKE, GROW, NOTIFICATION, ANGRY, FALL, SHAKE, SIT, SIT_EXIT }
+    /**
+     * 0.7.2: SIT = she sat down at her desk (the widget, a chip only), SIT_EXIT = tapped while sitting there.
+     * 0.9: CHARGE / FULL / LOW_BATTERY = her reactions to the phone (the game has no voice for them: the emotion SFX).
+     */
+    enum class Kind { TAP, PAT, WAKE, SLEEP, SLEEP_WAKE, GROW, NOTIFICATION, ANGRY, FALL, SHAKE, SIT, SIT_EXIT,
+        CHARGE, FULL, LOW_BATTERY }
 
     private val WEATHER = Line(null, null, "", "", "", "", weather = true)
 
@@ -114,6 +124,14 @@ object AronaReplies {
             Line("Work_Sit_Exit_1", "Surprise", "!", "А?", "Eh?", "あっ？"),
             Line("Work_Sit_Exit_2", "Question", "?", "Хм?", "Huh?", "あれ？"),
             Line("Work_Sit_Exit_3", "Exclaim", "!", "Ой!", "Ah!", "あっ！")),
+        // 0.9: reactions to the phone
+        Kind.CHARGE to listOf(
+            Line(null, "Twinkle", "⚡", "Ура, подзарядка! Спасибо, Сэнсэй!", "Yay, charging! Thank you, Sensei!", "わーい、充電です！ありがとうございます、先生！"),
+            Line(null, "Respond", "⚡", "Ням-ням… электричество! Сил прибавляется!", "Nom nom… electricity! I'm feeling stronger already!", "もぐもぐ…電気です！元気が出てきました！")),
+        Kind.FULL to listOf(
+            Line(null, "Twinkle", "🔋", "Заряд полный, Сэнсэй! Я готова ко всему!", "Fully charged, Sensei! I'm ready for anything!", "充電完了です、先生！準備万端です！")),
+        Kind.LOW_BATTERY to listOf(
+            Line(null, "Sweat", "🪫", "Сэнсэй… батарея почти села. Мне бы подзарядиться…", "Sensei… the battery's almost empty. Could I get a charge…?", "先生…バッテリーがもうすぐ切れちゃいます。充電してほしいです…")),
     )
 
     // Only when they match the real weather. The game has voices for clear and cloudy only.
@@ -173,6 +191,12 @@ object AronaReplies {
             Line("Work_Sit_Exit_1", "Surprise", "!", "А…!", "Oh!", "あ……！")),
         Kind.SHAKE to listOf(
             Line("Work_Talk_4", "Upset", "💢", "Ошибка. Непонятное действие. Не тыкайте в меня, пожалуйста. Я сломаюсь.", "I'm confused. I don't understand this behavior… Please don't poke me or I'll break down.", "混乱。理解できない行動です。つつかないでください。故障します。")),
+        Kind.CHARGE to listOf(
+            Line(null, "Respond", "⚡", "Питание подключено. Благодарю, Сэнсэй.", "Power connected. Thank you, Sensei.", "電源の接続を確認。ありがとうございます、先生。")),
+        Kind.FULL to listOf(
+            Line(null, "Respond", "✓", "Заряд 100 %. Зарядку можно отключить.", "Charged to 100 %. You may unplug it now.", "充電100%。電源を外しても大丈夫です。")),
+        Kind.LOW_BATTERY to listOf(
+            Line(null, "Sweat", "!", "Предупреждение: заряд низкий. Рекомендую подключить зарядку.", "Warning: the battery is low. I recommend connecting the charger.", "警告。バッテリー残量が少なくなっています。充電を推奨します。")),
     )
 
     private val PLANA_WEATHER = mapOf(
@@ -260,19 +284,38 @@ object AronaReplies {
     }
 
     private var player: MediaPlayer? = null
+    private var stopObservingVolume: (() -> Unit)? = null
+
+    private fun releasePlayer() {
+        stopObservingVolume?.invoke()
+        stopObservingVolume = null
+        val previous = player
+        player = null
+        previous?.release()
+    }
+
+    /** Stops active voice or SFX playback immediately (e.g. when hiding or unlocking). */
+    fun stop() {
+        releasePlayer()
+    }
+
+    /** True while a voice/SFX MediaPlayer instance is actively playing. */
+    fun isPlaying(): Boolean =
+        player?.let { runCatching { it.isPlaying }.getOrDefault(false) } == true
 
     /** A voice line that started playing: its file (path) and length (her mouth follows it). */
     data class Voice(val name: String, val ms: Int)
 
     /**
      * Plays the line by the user's choice: voice (or its SFX if the game has no voice for it), emotion SFX, or
-     * nothing. Silent when the phone is on vibrate/silent, and never for notifications (the system has a sound).
+     * nothing. Follows vibrate and silent in ringer mode. Notifications use their own system sound.
      * Returns the voice if one is playing now (not for SFX).
      */
     fun play(context: Context, kind: Kind, line: Line, c: Character = Character.ARONA): Voice? {
         if (kind == Kind.NOTIFICATION) return null
-        val am = context.getSystemService(AudioManager::class.java)
-        if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return null
+        val independent = BlueOSCharacterVolume.independent(context.contentResolver)
+        val gain = BlueOSCharacterVolume.gain(context, independent)
+        if (gain == 0f) return null
         val file = when (BlueOSSettings.int(context.contentResolver, BlueOSSettings.ARONA_VOICE)) {
             0 -> line.voice?.let { File(c.voiceDir, "$it.ogg") } ?: line.sfx?.let { sfx(it) }
             1 -> line.sfx?.let { sfx(it) }
@@ -280,19 +323,29 @@ object AronaReplies {
         } ?: return null
         if (!file.exists()) return null
         return try {
-            player?.release()
-            val p = MediaPlayer().apply {
-                setAudioAttributes(AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            releasePlayer()
+            val p = MediaPlayer().also { player = it }.apply {
+                setAudioAttributes(BlueOSCharacterVolume.attributes(
+                    AudioAttributes.CONTENT_TYPE_SPEECH, independent))
+                setVolume(gain, gain)
                 setDataSource(file.path)
-                setOnCompletionListener { it.release(); if (player === it) player = null }
+                setOnCompletionListener { if (player === it) releasePlayer() }
+                setOnErrorListener { failed, _, _ ->
+                    if (player === failed) releasePlayer()
+                    true
+                }
                 prepare()
                 start()
             }
-            player = p
+            stopObservingVolume = BlueOSCharacterVolume.observe(context) { newRoute, volume ->
+                if (player === p) {
+                    if (newRoute == independent) p.setVolume(volume, volume)
+                    else releasePlayer()
+                }
+            }
             if (file.parent == c.voiceDir) Voice(file.path, p.duration) else null
         } catch (e: Exception) {
+            releasePlayer()
             Log.w(TAG, "Can't play $file", e)
             null
         }
@@ -370,4 +423,79 @@ object AronaReplies {
     }
 
     private fun sfx(name: String) = File(SFX_DIR, "SFX_Emoticon_Motion_$name.wav")
+}
+
+object BlueOSCharacterVolume {
+    private const val AUDIO_TAG = "blueos_character"
+    // This library also builds against the public SDK for Launcher. The ROM exposes
+    // the platform builder method to its system apps without adding a new public API.
+    private val addAudioTag by lazy {
+        runCatching { AudioAttributes.Builder::class.java.getMethod("addTag", String::class.java) }
+            .onFailure { Log.w("BlueOSCharacterVolume", "Character audio tag unavailable", it) }
+            .getOrNull()
+    }
+
+    fun independent(resolver: ContentResolver): Boolean =
+        BlueOSSettings.int(resolver, BlueOSSettings.CHARACTER_VOLUME_MODE) in
+            BlueOSSettings.CHARACTER_VOLUME_PANEL..BlueOSSettings.CHARACTER_VOLUME_SETTINGS
+
+    fun level(resolver: ContentResolver): Int =
+        BlueOSSettings.int(resolver, BlueOSSettings.CHARACTER_VOLUME).coerceIn(0, 100)
+
+    fun setLevel(resolver: ContentResolver, level: Int) {
+        Settings.Secure.putInt(resolver, BlueOSSettings.CHARACTER_VOLUME, level.coerceIn(0, 100))
+    }
+
+    fun gain(
+        context: Context,
+        independent: Boolean = independent(context.contentResolver),
+    ): Float {
+        if (!independent) {
+            val audio = context.getSystemService(AudioManager::class.java)
+            return if (audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL) 1f else 0f
+        }
+        val filter = context.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter
+        if (filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+            filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN) return 0f
+        val fraction = level(context.contentResolver) / 100f
+        return fraction * fraction
+    }
+
+    /** Updates active playback on the main thread. The owner unregisters when it releases its audio. */
+    fun observe(context: Context, onChange: (independent: Boolean, gain: Float) -> Unit): () -> Unit {
+        var observing = true
+        fun update() {
+            if (!observing) return
+            val independent = independent(context.contentResolver)
+            onChange(independent, gain(context, independent))
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = update()
+        }
+        context.registerReceiver(receiver, IntentFilter().apply {
+            addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+            addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+        }, Context.RECEIVER_NOT_EXPORTED)
+        val unregisterSettings = BlueOSSettings.observe(context, listOf(
+            BlueOSSettings.CHARACTER_VOLUME_MODE, BlueOSSettings.CHARACTER_VOLUME,
+        ), ::update)
+        context.mainExecutor.execute(::update)
+        return {
+            observing = false
+            unregisterSettings()
+            context.unregisterReceiver(receiver)
+        }
+    }
+
+    fun attributes(contentType: Int, independent: Boolean): AudioAttributes =
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(contentType)
+            .apply {
+                if (independent) {
+                    runCatching { addAudioTag?.invoke(this, AUDIO_TAG) }
+                        .onFailure { Log.w("BlueOSCharacterVolume", "Could not tag character audio", it) }
+                }
+            }
+            .build()
 }

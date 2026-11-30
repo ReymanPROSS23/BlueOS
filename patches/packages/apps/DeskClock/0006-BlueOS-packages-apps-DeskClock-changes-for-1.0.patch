@@ -1,0 +1,489 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m89wppy <106643038+m89wppy@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 22:09:45 +0700
+Subject: [PATCH 6/6] BlueOS: packages/apps/DeskClock changes for 1.0
+
+---
+ AndroidManifest.xml                           |  11 +
+ .../android/deskclock/AlarmClockFragment.java |   2 +-
+ .../deskclock/alarms/BlueOSAlarmActivity.java | 354 ++++++++++++++++++
+ .../dataadapter/AlarmItemViewHolder.java      |  20 +-
+ .../dataadapter/CollapsedAlarmViewHolder.java |   2 +-
+ .../dataadapter/ExpandedAlarmViewHolder.java  |   2 +-
+ 6 files changed, 384 insertions(+), 7 deletions(-)
+ create mode 100644 src/com/android/deskclock/alarms/BlueOSAlarmActivity.java
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index c0cb77c8d..8db952ad2 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -105,6 +105,17 @@
+             android:theme="@android:style/Theme.NoDisplay" />
+ 
+         <!-- ============================================================== -->
++        <receiver
++            android:name=".alarms.BlueOSAlarmActivity$Receiver"
++            android:permission="com.android.launcher3.permission.BLUEOS_NATIVE_VOICE"
++            android:exported="true" />
++        <activity
++            android:name=".alarms.BlueOSAlarmActivity"
++            android:permission="com.android.alarm.permission.SET_ALARM"
++            android:exported="true"
++            android:excludeFromRecents="true"
++            android:theme="@android:style/Theme.NoDisplay" />
++
+         <!-- AlarmClock API components.                                     -->
+         <!-- ============================================================== -->
+ 
+diff --git a/src/com/android/deskclock/AlarmClockFragment.java b/src/com/android/deskclock/AlarmClockFragment.java
+index fcb74854e..11e2134b3 100644
+--- a/src/com/android/deskclock/AlarmClockFragment.java
++++ b/src/com/android/deskclock/AlarmClockFragment.java
+@@ -288,7 +288,7 @@ public final class AlarmClockFragment extends DeskClockFragment implements
+         final List<AlarmItemHolder> itemHolders = new ArrayList<>(data.getCount());
+         for (data.moveToFirst(); !data.isAfterLast(); data.moveToNext()) {
+             final Alarm alarm = new Alarm(data);
+-            final AlarmInstance alarmInstance = alarm.canPreemptivelyDismiss()
++            final AlarmInstance alarmInstance = !data.isNull(Alarm.INSTANCE_ID_INDEX)
+                     ? new AlarmInstance(data, true /* joinedTable */) : null;
+             final AlarmItemHolder itemHolder =
+                     new AlarmItemHolder(alarm, alarmInstance, mAlarmTimeClickHandler);
+diff --git a/src/com/android/deskclock/alarms/BlueOSAlarmActivity.java b/src/com/android/deskclock/alarms/BlueOSAlarmActivity.java
+new file mode 100644
+index 000000000..a929eb699
+--- /dev/null
++++ b/src/com/android/deskclock/alarms/BlueOSAlarmActivity.java
+@@ -0,0 +1,354 @@
++package com.android.deskclock.alarms;
++
++import android.app.Activity;
++import android.app.AlarmManager;
++import android.app.KeyguardManager;
++import android.content.BroadcastReceiver;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.ApplicationInfo;
++import android.os.Bundle;
++import android.os.ResultReceiver;
++import android.os.UserManager;
++import android.provider.Settings;
++import android.text.format.DateUtils;
++
++import com.android.deskclock.LogUtils;
++import com.android.deskclock.data.DataModel;
++import com.android.deskclock.data.Timer;
++import com.android.deskclock.data.Weekdays;
++import com.android.deskclock.provider.Alarm;
++import com.android.deskclock.provider.AlarmInstance;
++
++import java.util.ArrayList;
++import java.util.Calendar;
++import java.util.List;
++import java.util.Locale;
++import java.util.function.BiConsumer;
++
++/** Explicit result-based alarm creation for BlueOS conversations. */
++public final class BlueOSAlarmActivity extends Activity {
++    @Override
++    protected void onCreate(Bundle savedInstanceState) {
++        super.onCreate(savedInstanceState);
++        try {
++            if (savedInstanceState != null || !"com.android.launcher3".equals(getCallingPackage())) {
++                return;
++            }
++            final ApplicationInfo caller = getPackageManager().getApplicationInfo(getCallingPackage(), 0);
++            if ((caller.flags & ApplicationInfo.FLAG_SYSTEM) == 0 || !canRun(this, false)) return;
++            handleRequest(this, getIntent(), this::setResult);
++        } catch (Exception error) {
++            LogUtils.e("BlueOS alarm could not be created: " + error.getClass().getSimpleName());
++        } finally {
++            finish();
++        }
++    }
++
++    private static boolean canRun(Context context, boolean allowOnLockscreen) {
++        final KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
++        final AlarmManager alarms = context.getSystemService(AlarmManager.class);
++        final UserManager user = context.getSystemService(UserManager.class);
++        if (user == null || !user.isUserUnlocked() || keyguard == null
++                || alarms == null || !alarms.canScheduleExactAlarms()) {
++            return false;
++        }
++        return !keyguard.isDeviceLocked() || (allowOnLockscreen
++                && Settings.Secure.getInt(context.getContentResolver(),
++                        "blueos_character_conversation_lockscreen", 0) == 1);
++    }
++
++    /** The manifest requires the launcher's signature permission. No Activity is needed. */
++    public static final class Receiver extends BroadcastReceiver {
++        @Override
++        public void onReceive(Context context, Intent request) {
++            final ResultReceiver reply;
++            try {
++                reply = request.getParcelableExtra("blueos_clock_result", ResultReceiver.class);
++            } catch (Exception error) {
++                LogUtils.e("BlueOS native Clock result unmarshal failed: " + error.getClass().getSimpleName());
++                return;
++            }
++            if (reply == null) return;
++            final boolean[] sent = {false};
++            try {
++                final String action = request.getStringExtra("blueos_clock_action");
++                final boolean allowLock = (request.hasExtra("blueos_alarm_time") && action == null)
++                        || "cancel_alarm".equals(action)
++                        || "dismiss_ringing_alarm".equals(action);
++                if (canRun(context, allowLock)) {
++                    handleRequest(context, request, (code, data) -> {
++                        sent[0] = true;
++                        reply.send(code, data == null ? null : data.getExtras());
++                    });
++                }
++            } catch (Exception error) {
++                LogUtils.e("BlueOS native Clock command failed: " + error.getClass().getSimpleName());
++            } finally {
++                if (!sent[0]) reply.send(RESULT_CANCELED, null);
++            }
++        }
++    }
++
++    private static void handleRequest(Context context, Intent request, BiConsumer<Integer, Intent> result) {
++        final String command = request.getStringExtra("blueos_clock_action");
++        final DataModel model = DataModel.getDataModel();
++        if (command == null) {
++            createAlarm(context, request, result);
++            return;
++        }
++
++        switch (command) {
++            case "timer": {
++                final int seconds = request.getIntExtra("blueos_timer_seconds", 0);
++                if (seconds < 1 || seconds > 86399) return;
++                final String label = request.getStringExtra("blueos_timer_label");
++                if (label != null && label.length() > 80) return;
++                final Timer timer = model.addTimer(seconds * DateUtils.SECOND_IN_MILLIS,
++                        label == null ? "" : label, true);
++                model.startTimer(timer);
++                final Timer started = model.getTimer(timer.getId());
++                if (started != null && started.isRunning()) {
++                    result.accept(RESULT_OK, new Intent().putExtra("blueos_timer_id", timer.getId()));
++                } else if (started != null) {
++                    model.removeTimer(started);
++                }
++                break;
++            }
++            case "stopwatch":
++                if (!model.getStopwatch().isRunning()) model.startStopwatch();
++                if (model.getStopwatch().isRunning()) result.accept(RESULT_OK, null);
++                break;
++            case "pause_stopwatch":
++                if (model.getStopwatch().isRunning()) model.pauseStopwatch();
++                if (!model.getStopwatch().isRunning()) result.accept(RESULT_OK, null);
++                break;
++            case "reset_stopwatch":
++                model.resetStopwatch();
++                if (model.getStopwatch().isReset()) result.accept(RESULT_OK, null);
++                break;
++            case "dismiss_ringing_alarm": {
++                final List<AlarmInstance> fired = AlarmInstance.getInstancesByState(
++                        context.getContentResolver(), AlarmInstance.FIRED_STATE);
++                if (fired.isEmpty()) {
++                    result.accept(RESULT_FIRST_USER, null);
++                    return;
++                }
++                for (AlarmInstance alarm : fired) {
++                    AlarmStateManager.deleteInstanceAndUpdateParent(context, alarm);
++                }
++                if (AlarmInstance.getInstancesByState(
++                        context.getContentResolver(), AlarmInstance.FIRED_STATE).isEmpty()) {
++                    result.accept(RESULT_OK, null);
++                }
++                break;
++            }
++            case "cancel_alarm":
++                cancelAlarm(context, request, result);
++                break;
++            case "cancel_timer":
++                cancelTimer(model, request, result);
++                break;
++        }
++    }
++
++    private static void cancelAlarm(Context context, Intent request, BiConsumer<Integer, Intent> result) {
++        final long preferredId = request.getLongExtra("blueos_alarm_id", Alarm.INVALID_ID);
++        final String rawLabel = request.getStringExtra("blueos_alarm_label");
++        final int hour = request.getIntExtra("blueos_alarm_hour", -1);
++        final int minute = request.getIntExtra("blueos_alarm_minute", -1);
++        final boolean cancelAll = request.getBooleanExtra("blueos_alarm_all", false);
++        final String queryLabel = rawLabel == null ? "" : rawLabel.trim().toLowerCase(Locale.ROOT);
++        final ContentResolver resolver = context.getContentResolver();
++        final List<Alarm> alarms = Alarm.getAlarms(resolver, null);
++        if (alarms.isEmpty()) {
++            result.accept(RESULT_FIRST_USER, null);
++            return;
++        }
++        if (cancelAll) {
++            int deleted = 0;
++            for (Alarm alarm : alarms) {
++                if (!alarm.enabled) continue;
++                AlarmStateManager.deleteAllInstances(context, alarm.id);
++                if (Alarm.deleteAlarm(resolver, alarm.id)) {
++                    deleted++;
++                }
++            }
++            if (deleted > 0) {
++                result.accept(RESULT_OK, new Intent().putExtra("blueos_cancelled_count", deleted));
++            } else {
++                result.accept(RESULT_FIRST_USER, null);
++            }
++            return;
++        }
++
++        Alarm target = null;
++        if (!queryLabel.isEmpty() && hour >= 0) {
++            target = pickBest(filterAlarms(alarms, queryLabel, hour, minute));
++        }
++        if (target == null && !queryLabel.isEmpty()) {
++            target = pickBest(filterAlarms(alarms, queryLabel, -1, -1));
++        }
++        if (target == null && hour >= 0) {
++            target = pickBest(filterAlarms(alarms, "", hour, minute));
++        }
++        if (target == null && queryLabel.isEmpty() && hour < 0) {
++            if (preferredId != Alarm.INVALID_ID) {
++                for (Alarm alarm : alarms) {
++                    if (alarm.id == preferredId) {
++                        target = alarm;
++                        break;
++                    }
++                }
++            }
++            if (target == null) {
++                final List<Alarm> enabled = new ArrayList<>();
++                for (Alarm alarm : alarms) {
++                    if (alarm.enabled) enabled.add(alarm);
++                }
++                target = pickBest(enabled);
++            }
++        }
++        if (target == null) {
++            result.accept(RESULT_FIRST_USER, null);
++            return;
++        }
++        AlarmStateManager.deleteAllInstances(context, target.id);
++        if (Alarm.deleteAlarm(resolver, target.id)) {
++            result.accept(RESULT_OK, new Intent()
++                    .putExtra("blueos_alarm_id", target.id)
++                    .putExtra("blueos_alarm_label", target.label == null ? "" : target.label)
++                    .putExtra("blueos_alarm_hour", target.hour)
++                    .putExtra("blueos_alarm_minute", target.minutes)
++                    .putExtra("blueos_cancelled_count", 1));
++        }
++    }
++
++    private static List<Alarm> filterAlarms(List<Alarm> alarms, String queryLabel, int hour, int minute) {
++        final List<Alarm> matches = new ArrayList<>();
++        for (Alarm alarm : alarms) {
++            if (!queryLabel.isEmpty()) {
++                final String label = alarm.label == null ? "" : alarm.label.trim().toLowerCase(Locale.ROOT);
++                if (!matchesLabel(label, queryLabel)) continue;
++            }
++            if (hour >= 0) {
++                if (alarm.hour != hour) continue;
++                if (minute >= 0 && alarm.minutes != minute) continue;
++            }
++            matches.add(alarm);
++        }
++        return matches;
++    }
++
++    private static boolean matchesLabel(String alarmLabel, String queryLabel) {
++        if (alarmLabel.isEmpty()) return false;
++        if (alarmLabel.contains(queryLabel) || queryLabel.contains(alarmLabel)) return true;
++        final String[] qWords = queryLabel.split("\\s+");
++        final String[] aWords = alarmLabel.split("\\s+");
++        boolean anyQueryWord = false;
++        for (String qw : qWords) {
++            if (qw.isEmpty()) continue;
++            anyQueryWord = true;
++            boolean wordMatched = false;
++            for (String aw : aWords) {
++                if (aw.isEmpty()) continue;
++                if (aw.contains(qw) || qw.contains(aw)) {
++                    wordMatched = true;
++                    break;
++                }
++                if (qw.length() >= 4 && aw.length() >= 4) {
++                    final int prefix = Math.min(Math.min(qw.length(), aw.length()) - 1, 5);
++                    if (prefix >= 3 && qw.substring(0, prefix).equals(aw.substring(0, prefix))) {
++                        wordMatched = true;
++                        break;
++                    }
++                }
++            }
++            if (!wordMatched) return false;
++        }
++        return anyQueryWord;
++    }
++
++    private static Alarm pickBest(List<Alarm> candidates) {
++        Alarm best = null;
++        for (Alarm alarm : candidates) {
++            if (best == null || (alarm.enabled && !best.enabled)
++                    || (alarm.enabled == best.enabled && alarm.id > best.id)) {
++                best = alarm;
++            }
++        }
++        return best;
++    }
++
++    private static void cancelTimer(DataModel model, Intent request, BiConsumer<Integer, Intent> result) {
++        final String rawLabel = request.getStringExtra("blueos_timer_label");
++        final String queryLabel = rawLabel == null ? "" : rawLabel.trim().toLowerCase(Locale.ROOT);
++        Timer bestMatch = null;
++        Timer bestAny = null;
++        for (Timer timer : model.getTimers()) {
++            if (timer.getState() == Timer.State.RESET) continue;
++            if (bestAny == null || timer.getId() > bestAny.getId()) {
++                bestAny = timer;
++            }
++            if (!queryLabel.isEmpty()) {
++                final String label = timer.getLabel() == null ? "" : timer.getLabel().toLowerCase(Locale.ROOT);
++                if (label.contains(queryLabel) && (bestMatch == null || timer.getId() > bestMatch.getId())) {
++                    bestMatch = timer;
++                }
++            }
++        }
++        final Timer target = !queryLabel.isEmpty() ? bestMatch : bestAny;
++        if (target == null) {
++            result.accept(RESULT_FIRST_USER, null);
++            return;
++        }
++        model.removeTimer(target);
++        result.accept(RESULT_OK, new Intent().putExtra("blueos_timer_id", target.getId()));
++    }
++
++    private static void createAlarm(Context context, Intent request, BiConsumer<Integer, Intent> result) {
++        final long millis = request.getLongExtra("blueos_alarm_time", -1);
++        final boolean weekly = request.getBooleanExtra("blueos_alarm_weekly", false);
++        final String label = request.getStringExtra("blueos_alarm_label");
++        if (label != null && label.length() > 80) return;
++        final long now = System.currentTimeMillis();
++        if (millis <= now || millis > now + 8 * DateUtils.DAY_IN_MILLIS
++                || millis % DateUtils.MINUTE_IN_MILLIS != 0) {
++            return;
++        }
++
++        final Calendar date = Calendar.getInstance();
++        date.setTimeInMillis(millis);
++        final Alarm alarm = new Alarm(date.get(Calendar.HOUR_OF_DAY), date.get(Calendar.MINUTE));
++        alarm.enabled = true;
++        if (label != null) alarm.label = label;
++        alarm.deleteAfterUse = !weekly;
++        alarm.daysOfWeek = weekly ? Weekdays.fromCalendarDays(date.get(Calendar.DAY_OF_WEEK)) : Weekdays.NONE;
++
++        final ContentResolver resolver = context.getContentResolver();
++        AlarmInstance instance = null;
++        boolean scheduled = false;
++        try {
++            Alarm.addAlarm(resolver, alarm);
++            instance = new AlarmInstance(date, alarm.id);
++            instance.mLabel = alarm.label;
++            instance.mVibrate = alarm.vibrate;
++            instance.mRingtone = alarm.alert;
++            instance.mIncreasingVolume = alarm.increasingVolume;
++            AlarmInstance.addInstance(resolver, instance);
++            AlarmStateManager.registerInstance(context, instance, true);
++            if (AlarmInstance.getInstance(resolver, instance.mId) != null) {
++                scheduled = true;
++                result.accept(RESULT_OK, new Intent().putExtra("blueos_alarm_time", millis)
++                        .putExtra("blueos_alarm_id", alarm.id));
++            }
++        } finally {
++            if (!scheduled && alarm.id != Alarm.INVALID_ID) {
++                AlarmStateManager.deleteAllInstances(context, alarm.id);
++                Alarm.deleteAlarm(resolver, alarm.id);
++            }
++        }
++    }
++}
++
+diff --git a/src/com/android/deskclock/alarms/dataadapter/AlarmItemViewHolder.java b/src/com/android/deskclock/alarms/dataadapter/AlarmItemViewHolder.java
+index e7a4fc85f..1c7e18a19 100644
+--- a/src/com/android/deskclock/alarms/dataadapter/AlarmItemViewHolder.java
++++ b/src/com/android/deskclock/alarms/dataadapter/AlarmItemViewHolder.java
+@@ -19,6 +19,7 @@ package com.android.deskclock.alarms.dataadapter;
+ import android.animation.Animator;
+ import android.content.Context;
+ import android.graphics.Typeface;
++import android.text.format.DateUtils;
+ import android.view.View;
+ import android.widget.CompoundButton;
+ import android.widget.ImageView;
+@@ -37,6 +38,7 @@ import com.android.deskclock.widget.EllipsizeLayout;
+ import com.android.deskclock.widget.TextTime;
+ import com.google.android.material.button.MaterialButton;
+ 
++import java.time.LocalDate;
+ import java.util.Calendar;
+ 
+ /**
+@@ -124,7 +126,7 @@ public abstract class AlarmItemViewHolder extends ItemAdapter.ItemViewHolder<Ala
+         }
+     }
+ 
+-    protected void bindRepeatText(Context context, Alarm alarm) {
++    protected void bindRepeatText(Context context, Alarm alarm, AlarmInstance alarmInstance) {
+         if (alarm.daysOfWeek.isRepeating()) {
+             final Weekdays.Order weekdayOrder = DataModel.getDataModel().getWeekdayOrder();
+             final String daysOfWeekText = alarm.daysOfWeek.toString(context, weekdayOrder);
+@@ -133,10 +135,20 @@ public abstract class AlarmItemViewHolder extends ItemAdapter.ItemViewHolder<Ala
+             final String string = alarm.daysOfWeek.toAccessibilityString(context, weekdayOrder);
+             daysOfWeek.setContentDescription(string);
+         } else {
+-            final String labelText = Alarm.isTomorrow(alarm, Calendar.getInstance()) ?
+-                    context.getString(R.string.alarm_tomorrow) :
+-                    context.getString(R.string.alarm_today);
++            final Calendar now = Calendar.getInstance();
++            final LocalDate today = now.toInstant().atZone(now.getTimeZone().toZoneId()).toLocalDate();
++            final Calendar next = alarmInstance == null ? null : alarmInstance.getAlarmTime();
++            final String labelText;
++            if (next != null && next.toInstant().atZone(now.getTimeZone().toZoneId())
++                    .toLocalDate().isAfter(today.plusDays(1))) {
++                labelText = DateUtils.formatDateTime(context, next.getTimeInMillis(),
++                        DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_SHOW_DATE);
++            } else {
++                labelText = context.getString(Alarm.isTomorrow(alarm, now)
++                        ? R.string.alarm_tomorrow : R.string.alarm_today);
++            }
+             daysOfWeek.setText(labelText);
++            daysOfWeek.setContentDescription(labelText);
+         }
+     }
+ 
+diff --git a/src/com/android/deskclock/alarms/dataadapter/CollapsedAlarmViewHolder.java b/src/com/android/deskclock/alarms/dataadapter/CollapsedAlarmViewHolder.java
+index 02e47ffa5..c6e8cca8e 100644
+--- a/src/com/android/deskclock/alarms/dataadapter/CollapsedAlarmViewHolder.java
++++ b/src/com/android/deskclock/alarms/dataadapter/CollapsedAlarmViewHolder.java
+@@ -78,7 +78,7 @@ public final class CollapsedAlarmViewHolder extends AlarmItemViewHolder {
+         final Alarm alarm = itemHolder.item;
+         final AlarmInstance alarmInstance = itemHolder.getAlarmInstance();
+         final Context context = itemView.getContext();
+-        bindRepeatText(context, alarm);
++        bindRepeatText(context, alarm, alarmInstance);
+         bindReadOnlyLabel(context, alarm);
+         bindPreemptiveDismissButton(context, alarm, alarmInstance);
+         bindAnnotations(alarm);
+diff --git a/src/com/android/deskclock/alarms/dataadapter/ExpandedAlarmViewHolder.java b/src/com/android/deskclock/alarms/dataadapter/ExpandedAlarmViewHolder.java
+index a3ae8382b..f2b76340f 100644
+--- a/src/com/android/deskclock/alarms/dataadapter/ExpandedAlarmViewHolder.java
++++ b/src/com/android/deskclock/alarms/dataadapter/ExpandedAlarmViewHolder.java
+@@ -153,7 +153,7 @@ public final class ExpandedAlarmViewHolder extends AlarmItemViewHolder {
+         bindVibrator(alarm);
+         bindRingtone(context, alarm);
+         bindPreemptiveDismissButton(context, alarm, alarmInstance);
+-        bindRepeatText(context, alarm);
++        bindRepeatText(context, alarm, alarmInstance);
+         bindAnnotations(alarm);
+ 
+         // If this view is bound without coming from a CollapsedAlarmViewHolder (e.g.

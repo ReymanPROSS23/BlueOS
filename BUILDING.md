@@ -32,7 +32,7 @@ In `.repo/local_manifests/blueos.xml`:
   <project path="vendor/blueos" name="BlueOS" remote="blueos" revision="main" />
 </manifest>
 ```
-`revision="main"` is the newest BlueOS. For exactly the version of a release, use `revision="refs/tags/v0.9.0"`.
+`revision="main"` is the newest BlueOS. For exactly the version of a release, use `revision="refs/tags/v1.0"`.
 
 Hooking BlueOS into the build takes one line:
 ```
@@ -74,6 +74,8 @@ The finished package: `out/target/product/<device>/BlueOS-<version>-<device>-<da
 
 **Signing.** Sign your builds with your own keys (LineageOS wiki: «Signing builds»). Never give your keys to anyone or
 publish them; if you lose them, later builds won't install over the old ones without a wipe.
+
+The Pixel 6a 1.0 OTA uses the Android 14 GKI 6.1.162 [common kernel source](https://android.googlesource.com/kernel/common/+/7b58131aec77682c068b072dd055e130cfc971f7). Its installed kernel reports `6.1.162-android14-11-g7b58131aec77-ab16736902`.
 
 ## 5. Install
 Like plain LineageOS for your device: the recovery from the same build, then `adb sideload <package>`. Coming from

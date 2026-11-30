@@ -1,10 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
+ * SPDX-FileCopyrightText: 2026 GDmio (BlueOS)
  * SPDX-License-Identifier: Apache-2.0
  *
  * Part of BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
  * Reusing this code (as it is, changed or renamed)? Keep this notice, copy NOTICE and say
- * "based on BlueOS by m89wppy" with the link in your project's description. See LICENSE.
+ * "based on BlueOS by GDmio" with the link in your project's description. See LICENSE.
  */
 
 package org.blueos.arona
@@ -109,10 +109,14 @@ class WeatherIconView @JvmOverloads constructor(context: Context, attrs: Attribu
             Choreographer.getInstance().postFrameCallback(this)
             return
         }
-        t += if (last == 0L) 0f else ((frameTimeNanos - last) / 1e9f).coerceAtMost(0.05f)
-        last = frameTimeNanos
         val kind = weather?.kind
         val falling = kind == Weather.Kind.RAIN || kind == Weather.Kind.SNOW || kind == Weather.Kind.STORM
+        if (last != 0L && !BlueOSOnScreen.idleFrame(frameTimeNanos)) {
+            Choreographer.getInstance().postFrameCallback(this)
+            return
+        }
+        t += if (last == 0L) 0f else ((frameTimeNanos - last) / 1e9f).coerceAtMost(0.1f)
+        last = frameTimeNanos
         if (falling || drawnShift.isNaN() || abs(shift() - drawnShift) >= BlueOSOnScreen.MIN_PX) invalidate()
         Choreographer.getInstance().postFrameCallback(this)
     }

@@ -3,13 +3,13 @@
 **English** | [Русский](README.ru.md)
 
 BlueOS is a fan-made Android ROM inspired by **Blue Archive**, based on **LineageOS 24.0 (Android 17)**.
-It is developed on the **Google Pixel 6a**. The 0.9.0 builds include Google Play.
+It is developed on the **Google Pixel 6a**. BlueOS 1.0 for Pixel 6a includes Google Play.
 
 ## Download BlueOS
 
 | Device | Latest build | Instructions |
 | --- | --- | --- |
-| **Google Pixel 6a** (`bluejay`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0) · main release | [Install](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0/INSTALL.md) |
+| **Google Pixel 6a** (`bluejay`) | [1.0](https://github.com/m89wppy/BlueOS/releases/tag/v1.0) · main release | [Install](https://github.com/m89wppy/BlueOS/releases/download/v1.0/INSTALL.md) |
 | **Samsung Galaxy S20 FE Snapdragon** (`r8q`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-r8q) | [Install](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-r8q/INSTALL-S20FE.md) |
 | **POCO X3 Pro** (`vayu`, `bhima`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-vayu) | [Install](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-vayu/INSTALL-POCOX3Pro.md) |
 | **TrebleDroid GSI** (`arm64_bvN4`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-gsi-treble) · experimental | [DSU guide](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-gsi-treble/GSI.md) |
@@ -23,13 +23,12 @@ First boot on the Pixel 6, Mi 9 Transparent Edition and OnePlus 9 Pro is pending
 The 0.9.0 GSI was tested through DSU on a Pixel 6a. Compatibility varies by device.
 Follow the guide for your model and back up your data before installing. Unlocking the bootloader and formatting erase user data.
 
-## What's new in 0.9.0
+## What's new in 1.0
 
-- **3D chibis on the home screen.** They react to touch, move around the screen and interact with widgets.
-- **Interactive lobby.** Swipe right from the left edge of the lock screen. Testing covered 279 scenes.
-- **Wallpaper jelly.** Selected areas of the wallpaper respond to phone motion and touch.
-- **Calendar and wallpapers.** Added a month-view widget and wallpaper import on the phone.
-- **Fixes and performance.** Widget blur survives a return from Recents. Live wallpapers and weather use fewer resources while swiping.
+- BlueOS settings hub and settings backup and restore.
+- Resizable home screen folders and app multi-select.
+- Updated lock screen preview and volume controls.
+- Character conversation and an offline wake phrase for Russian speech.
 
 ## Screenshots
 
@@ -52,7 +51,7 @@ BlueOS is an unofficial fan project and is unaffiliated with Nexon, Yostar or NE
 
 ## Source and documentation
 
-- [BlueOS 0.9.0 source](https://github.com/m89wppy/BlueOS/tree/v0.9.0)
+- [BlueOS 1.0 source](https://github.com/m89wppy/BlueOS/tree/v1.0)
 - [Build BlueOS](BUILDING.md) and [port it to another device](PORTING.md)
 - [Guide for AI coding agents](AGENTS.md)
 - [Acknowledgements](THANKS.md)
