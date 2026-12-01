@@ -1,0 +1,22 @@
+From d733973932798d1d40ebc1e11fe35d93af4cd0d8 Mon Sep 17 00:00:00 2001
+From: m89wppy <106643038+m89wppy@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 15:42:28 +0700
+Subject: [PATCH] BlueOS: Allowlist Launcher3 assistant and exact alarm
+ permissions
+
+---
+ com.android.launcher3-extra.xml | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/com.android.launcher3-extra.xml b/com.android.launcher3-extra.xml
+index 55468de..b198e9b 100644
+--- a/com.android.launcher3-extra.xml
++++ b/com.android.launcher3-extra.xml
+@@ -17,5 +17,7 @@
+ <permissions>
+     <privapp-permissions package="com.android.launcher3">
+         <permission name="android.permission.ACCESS_CONTEXTUAL_SEARCH" />
++        <permission name="android.permission.CAPTURE_AUDIO_HOTWORD" />
++        <permission name="android.permission.SCHEDULE_EXACT_ALARM" />
+     </privapp-permissions>
+ </permissions>
