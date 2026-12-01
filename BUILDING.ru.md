@@ -2,6 +2,9 @@
 
 [English](BUILDING.md) | **Русский**
 
+> [!WARNING]
+> **Не собирайте и не устанавливайте BlueOS 1.0.** Pixel 6a может застрять в цикле перезагрузок. Версия будет переделана. Используйте ветку `0.9.0`, как показано ниже, или скачайте [готовый релиз для Pixel 6a](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0).
+
 BlueOS — это LineageOS 24.0 плюс одна папка `vendor/blueos`. Если LineageOS 24.0 для вашего телефона собирается,
 BlueOS тоже соберётся: сначала соберите и поставьте обычную LineageOS по её инструкции, потом добавьте BlueOS.
 
@@ -29,10 +32,10 @@ repo sync -j8
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
   <remote name="blueos" fetch="https://github.com/m89wppy" />
-  <project path="vendor/blueos" name="BlueOS" remote="blueos" revision="main" />
+  <project path="vendor/blueos" name="BlueOS" remote="blueos" revision="refs/heads/0.9.0" />
 </manifest>
 ```
-`revision="main"` — самая свежая BlueOS. Нужна ровно версия из релиза — `revision="refs/tags/v1.0"`.
+Чтобы взять исходники ровно из релиза, укажите `revision="refs/tags/v0.9.0"`.
 
 Подключить BlueOS к сборке — одна строка:
 ```

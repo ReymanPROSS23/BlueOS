@@ -2,8 +2,11 @@
 
 **English** | [Русский](README.ru.md)
 
+> [!WARNING]
+> **BlueOS 1.0 has been withdrawn because it can leave the Pixel 6a stuck in a boot loop. The release will be reworked.** Please do not build or install 1.0. Use [BlueOS 0.9.0 for Pixel 6a](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0) or select the available build for your device below. If you build from source, use the [`0.9.0` branch](https://github.com/m89wppy/BlueOS/tree/0.9.0).
+
 BlueOS is a fan-made Android ROM inspired by **Blue Archive**, based on **LineageOS 24.0 (Android 17)**.
-It is developed on the **Google Pixel 6a**. BlueOS 1.0 for Pixel 6a includes Google Play.
+It is developed on the **Google Pixel 6a**. BlueOS 0.9.0 for Pixel 6a includes Google Play.
 
 Find news, release announcements and files for import in the [BlueOS Telegram channel](https://t.me/BlueOSfirmware).
 
@@ -11,7 +14,7 @@ Find news, release announcements and files for import in the [BlueOS Telegram ch
 
 | Device | Latest build | Instructions |
 | --- | --- | --- |
-| **Google Pixel 6a** (`bluejay`) | [1.0](https://github.com/m89wppy/BlueOS/releases/tag/v1.0) · main release | [Install](https://github.com/m89wppy/BlueOS/releases/download/v1.0/INSTALL.md) |
+| **Google Pixel 6a** (`bluejay`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0) · recommended | [Install](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0/INSTALL.md) |
 | **Samsung Galaxy S20 FE Snapdragon** (`r8q`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-r8q) | [Install](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-r8q/INSTALL-S20FE.md) |
 | **POCO X3 Pro** (`vayu`, `bhima`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-vayu) | [Install](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-vayu/INSTALL-POCOX3Pro.md) |
 | **TrebleDroid GSI** (`arm64_bvN4`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-gsi-treble) · experimental | [DSU guide](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-gsi-treble/GSI.md) |
@@ -25,7 +28,7 @@ First boot on the Pixel 6, Mi 9 Transparent Edition and OnePlus 9 Pro is pending
 The 0.9.0 GSI was tested through DSU on a Pixel 6a. Compatibility varies by device.
 Follow the guide for your model and back up your data before installing. Unlocking the bootloader and formatting erase user data.
 
-## What's new in 1.0
+## BlueOS 1.0 changelog (withdrawn release)
 
 BlueOS 1.0 for Pixel 6a adds Dynamic Island, floating windows and voice conversations with Arona and Plana.
 
@@ -103,7 +106,7 @@ BlueOS is an unofficial fan project and is unaffiliated with Nexon, Yostar or NE
 
 ## Source and documentation
 
-- [BlueOS 1.0 source](https://github.com/m89wppy/BlueOS/tree/v1.0)
+- [BlueOS 0.9.0 source](https://github.com/m89wppy/BlueOS/tree/0.9.0)
 - [Build BlueOS](BUILDING.md) and [port it to another device](PORTING.md)
 - [Guide for AI coding agents](AGENTS.md)
 - [Acknowledgements](THANKS.md)
