@@ -489,7 +489,7 @@ object BlueOSCharacterVolume {
 
     fun attributes(contentType: Int, independent: Boolean): AudioAttributes =
         AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(contentType)
             .apply {
                 if (independent) {
