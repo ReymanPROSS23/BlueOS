@@ -2,11 +2,8 @@
 
 [English](README.md) | **Русский**
 
-> [!WARNING]
-> **BlueOS 1.0 снята с публикации: Pixel 6a может застрять в цикле перезагрузок. Версия будет переделана.** Пожалуйста, не собирайте и не устанавливайте 1.0. Используйте [BlueOS 0.9.0 для Pixel 6a](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0) или выберите доступную сборку для своей модели в таблице ниже. Для сборки из исходников используйте ветку [`0.9.0`](https://github.com/m89wppy/BlueOS/tree/0.9.0).
-
 BlueOS — фанатская прошивка в стиле **Blue Archive** на базе **LineageOS 24.0 (Android 17)**.
-Разрабатывается на **Google Pixel 6a**. В BlueOS 0.9.0 для Pixel 6a уже включён Google Play.
+Разрабатывается на **Google Pixel 6a**. В BlueOS 1.0 для Pixel 6a уже включён Google Play.
 
 Новости, анонсы релизов и материалы для импорта — в [Telegram-канале BlueOS](https://t.me/BlueOSfirmware).
 
@@ -14,7 +11,7 @@ BlueOS — фанатская прошивка в стиле **Blue Archive** н
 
 | Устройство | Последняя сборка | Инструкция |
 | --- | --- | --- |
-| **Google Pixel 6a** (`bluejay`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0) · рекомендуемая версия | [Установка](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0/INSTALL.ru.md) |
+| **Google Pixel 6a** (`bluejay`) | [1.0](https://github.com/m89wppy/BlueOS/releases/tag/v1.0-bluejay) | [Установка](INSTALL.ru.md) |
 | **Samsung Galaxy S20 FE Snapdragon** (`r8q`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-r8q) | [Установка](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-r8q/INSTALL-S20FE.ru.md) |
 | **POCO X3 Pro** (`vayu`, `bhima`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-vayu) | [Установка](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-vayu/INSTALL-POCOX3Pro.ru.md) |
 | **TrebleDroid GSI** (`arm64_bvN4`) | [0.9.0](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0-gsi-treble) · экспериментальная | [Инструкция по DSU](https://github.com/m89wppy/BlueOS/releases/download/v0.9.0-gsi-treble/GSI.ru.md) |
@@ -28,7 +25,7 @@ BlueOS — фанатская прошивка в стиле **Blue Archive** н
 GSI 0.9.0 проверили через DSU на Pixel 6a. Совместимость с другими телефонами зависит от устройства.
 Перед установкой выберите инструкцию для своей модели и сделайте резервную копию. При разблокировке загрузчика и форматировании данные стираются.
 
-## Изменения в BlueOS 1.0 (релиз снят с публикации)
+## Изменения в BlueOS 1.0
 
 BlueOS 1.0 для Pixel 6a добавляет динамический остров, плавающие окна и голосовой диалог с Ароной и Планой.
 

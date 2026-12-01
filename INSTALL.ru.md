@@ -28,11 +28,11 @@
 ## Что скачать
 | Файл | Зачем |
 |---|---|
-| `BlueOS-1.0-bluejay-20261130.zip` | сама прошивка |
+| `BlueOS-1.0-bluejay-20261201-privapp-fix.zip` | сама прошивка |
 | `boot.img`, `dtbo.img`, `vendor_boot.img` | для первой установки: загрузочный раздел и recovery BlueOS |
 | `SHA256SUMS` | контрольные суммы — проверить, что файлы скачались целиком |
 
-Проверка: Windows (PowerShell) — `Get-FileHash .\BlueOS-1.0-bluejay-20261130.zip`, Linux/macOS — `sha256sum -c SHA256SUMS`.
+Проверка: Windows (PowerShell) — `Get-FileHash .\BlueOS-1.0-bluejay-20261201-privapp-fix.zip`, Linux/macOS — `sha256sum -c SHA256SUMS`.
 Суммы должны совпасть. Не совпали — скачайте заново, не прошивайте.
 
 ## Перед началом
@@ -69,15 +69,15 @@ fastboot flash vendor_boot vendor_boot.img
 2. Назад → **Apply update → Apply from ADB**.
 3. На компьютере:
 ```
-adb sideload BlueOS-1.0-bluejay-20261130.zip
+adb sideload BlueOS-1.0-bluejay-20261201-privapp-fix.zip
 ```
    Дойдёт до 47 % или 100 % и напишет «Total xfer» — это нормально. На телефоне должно быть «Install completed».
 4. **Reboot system now.** Первая загрузка — несколько минут.
 
 ## Обновления
 Новые версии BlueOS ставятся **без сброса**: recovery → Apply update → Apply from ADB → `adb sideload <новый zip>`
-(или `adb reboot sideload` из системы с включённой отладкой по USB). Данные остаются. Откатиться на более старую
-версию так нельзя — только со сбросом.
+(или `adb reboot sideload` из системы с включённой отладкой по USB). Данные остаются. Recovery отклоняет OTA с более
+ранней датой сборки даже после сброса данных.
 
 ## Если что-то пошло не так
 - Не загружается дальше логотипа больше 10 минут — зайдите в recovery (питание + громкость вниз, затем Recovery mode),

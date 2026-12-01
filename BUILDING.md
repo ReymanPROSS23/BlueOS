@@ -2,9 +2,6 @@
 
 **English** | [Русский](BUILDING.ru.md)
 
-> [!WARNING]
-> **Do not build or install BlueOS 1.0.** It can leave the Pixel 6a stuck in a boot loop and will be reworked. Use the `0.9.0` branch as shown below or download the [ready-made Pixel 6a release](https://github.com/m89wppy/BlueOS/releases/tag/v0.9.0).
-
 BlueOS is LineageOS 24.0 plus one folder, `vendor/blueos`. If LineageOS 24.0 builds for your phone, BlueOS will build
 too: first build and install plain LineageOS following its guide, then add BlueOS.
 
@@ -32,10 +29,10 @@ In `.repo/local_manifests/blueos.xml`:
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
   <remote name="blueos" fetch="https://github.com/m89wppy" />
-  <project path="vendor/blueos" name="BlueOS" remote="blueos" revision="refs/heads/0.9.0" />
+  <project path="vendor/blueos" name="BlueOS" remote="blueos" revision="refs/heads/main" />
 </manifest>
 ```
-For the exact release snapshot, use `revision="refs/tags/v0.9.0"`.
+For the BlueOS 1.0 source snapshot for Pixel 6a, use `revision="refs/tags/v1.0-bluejay"`.
 
 Hooking BlueOS into the build takes one line:
 ```

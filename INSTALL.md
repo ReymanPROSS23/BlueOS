@@ -30,11 +30,11 @@ build BlueOS yourself ([BUILDING.md](BUILDING.md)).
 ## What to download
 | File | What for |
 |---|---|
-| `BlueOS-1.0-bluejay-20261130.zip` | the ROM itself |
+| `BlueOS-1.0-bluejay-20261201-privapp-fix.zip` | the ROM itself |
 | `boot.img`, `dtbo.img`, `vendor_boot.img` | for the first install: the boot partition and the BlueOS recovery |
 | `SHA256SUMS` | checksums, to check that the files downloaded completely |
 
-Check: Windows (PowerShell) `Get-FileHash .\BlueOS-1.0-bluejay-20261130.zip`, Linux/macOS `sha256sum -c SHA256SUMS`.
+Check: Windows (PowerShell) `Get-FileHash .\BlueOS-1.0-bluejay-20261201-privapp-fix.zip`, Linux/macOS `sha256sum -c SHA256SUMS`.
 The sums must match. If they don't, download again and don't flash.
 
 ## Before you start
@@ -70,15 +70,15 @@ Then pick **Recovery mode** with the volume buttons and press power: the BlueOS 
 2. Back → **Apply update → Apply from ADB**.
 3. On the computer:
 ```
-adb sideload BlueOS-1.0-bluejay-20261130.zip
+adb sideload BlueOS-1.0-bluejay-20261201-privapp-fix.zip
 ```
    It stops at 47 % or 100 % and prints «Total xfer»: that's normal. The phone should say «Install completed».
 4. **Reboot system now.** The first boot takes a few minutes.
 
 ## Updates
 New BlueOS versions install **without a wipe**: recovery → Apply update → Apply from ADB → `adb sideload <new zip>`
-(or `adb reboot sideload` from the system with USB debugging on). Your data stays. You can't go back to an older
-version this way, only with a wipe.
+(or `adb reboot sideload` from the system with USB debugging on). Your data stays. Recovery rejects an OTA with an
+older build timestamp, even after a factory reset.
 
 ## If something goes wrong
 - Stuck on the logo for more than 10 minutes: go to recovery (power + volume down, then Recovery mode), do Format data
