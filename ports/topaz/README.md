@@ -49,3 +49,21 @@ LineageOS 24.0 (Android 17), плюс `vendor/blueos` 1.0.
 - Ассеты персонажей (Nexon/Yostar) в публичную сборку не входят.
 - Ключи подписи не публикуются (сборка — с test-keys).
 - Bluetooth A2DP требует BT-прошивки из полного стокового ROM.
+
+## Благодарности
+
+- **Автор BlueOS** — **GDmio** ([m89wppy](https://github.com/m89wppy)): сама прошивка,
+  интерфейс, персонажи и разрешение на порт.
+- **Команда и поддержка BlueOS** (из `thanks.json`):
+  - `@Bzdyak` — донатер, активный участник группы;
+  - `@lsd4me` — админ, помощник, тестер, донатер;
+  - `@Vakinge`, `@userdomkpat`, `@Jklomlsf` — донатеры;
+  - `@imperklyde`, `@phantom1ch` — админы, помощники, тестеры;
+  - `@neon_bit` — друг проекта;
+  - Claude — «просто лучший».
+- **Порт на Redmi Note 12 4G NFC (`topaz`)** — **ReymanPROSS23**
+  ([GitHub](https://github.com/ReymanPROSS23) · [Telegram @ReymanPROSS23](https://t.me/ReymanPROSS23)):
+  device tree, display/audio/power HAL, отладка на реальном устройстве.
+- **Основа порта** — LineageOS 24.0, device tree
+  [xiaomi-topaz-dev](https://github.com/xiaomi-topaz-dev), crDroid 11.2
+  (сверка и аудио-конфиги).
